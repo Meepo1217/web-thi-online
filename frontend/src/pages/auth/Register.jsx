@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import './auth.css';
 
 /**
@@ -8,6 +9,7 @@ import './auth.css';
  */
 export default function Register() {
   const navigate = useNavigate();
+  const { registerStudent } = useAuth();
 
   // Role: 'student' (Học sinh/Sinh viên) hoặc 'teacher' (Giảng viên)
   const [role, setRole] = useState('student');
@@ -36,7 +38,7 @@ export default function Register() {
     return score;
   }, [password]);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!fullName.trim() || !email.trim() || !identifierCode.trim() || !password || !confirmPassword) {
@@ -74,12 +76,41 @@ export default function Register() {
     setIsLoading(true);
     setAlertInfo(null);
 
-    // Giả lập đăng ký thành công
+    if (role === 'student') {
+      try {
+        await registerStudent({
+          name: fullName,
+          email,
+          studentCode: identifierCode,
+          password,
+          passwordConfirmation: confirmPassword,
+        });
+
+        setAlertInfo({
+          type: 'success',
+          message: 'Đăng ký tài khoản sinh viên thành công! Đang chuyển vào cổng Sinh viên...'
+        });
+
+        setTimeout(() => {
+          navigate('/student');
+        }, 600);
+      } catch (err) {
+        setAlertInfo({
+          type: 'error',
+          message: err?.message || 'Đăng ký thất bại. Vui lòng kiểm tra lại thông tin.'
+        });
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    // Giả lập đăng ký cho Giảng viên
     setTimeout(() => {
       setIsLoading(false);
       setAlertInfo({
         type: 'success',
-        message: `Đăng ký thông tin thành công! Đang chuyển đến bước xác thực mã OTP...`
+        message: 'Đăng ký thông tin thành công! Đang chuyển đến bước xác thực mã OTP...'
       });
       setTimeout(() => {
         navigate(`/verify-otp?email=${encodeURIComponent(email)}&role=${role}`);
@@ -227,7 +258,7 @@ export default function Register() {
                   <label htmlFor="reg-email" className="auth-form-label">
                     {role === 'student' ? 'Email học viện / cá nhân' : 'Email công vụ / học viện'}
                   </label>
-                  <span className="auth-form-tag blue">Xác minh OTP</span>
+                  <span className="auth-form-tag blue">{role === 'student' ? 'Bắt buộc' : 'Xác minh OTP'}</span>
                 </div>
                 <div className="auth-input-container">
                   <span className="auth-input-icon">

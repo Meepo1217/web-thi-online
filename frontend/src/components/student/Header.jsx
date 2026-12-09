@@ -7,10 +7,19 @@ export default function Header({ onLogoClick, onProfileClick, user: propUser }) 
   const { user: authUser, logout } = useAuth();
 
   const currentUser = propUser || authUser || {
-    name: 'Nguyễn Văn An',
-    role: 'Học sinh • Lớp 12A1',
-    initials: 'NA'
+    name: 'Sinh viên',
+    role: 'student',
+    initials: 'SV',
   };
+
+  const studentCode = currentUser.student_code || currentUser.mssv || '';
+  const roleLabel =
+    currentUser.title ||
+    (currentUser.role === 'student'
+      ? studentCode
+        ? `Sinh viên • ${studentCode}`
+        : 'Sinh viên'
+      : currentUser.role);
 
   return (
     <header className="layout-header">
@@ -58,12 +67,21 @@ export default function Header({ onLogoClick, onProfileClick, user: propUser }) 
           style={{ cursor: 'pointer' }}
         >
           <div className="header-avatar-badge">
-            <div className="avatar-circle-navy">{currentUser.initials}</div>
+            {currentUser.avatar_url ? (
+              <img
+                src={currentUser.avatar_url}
+                alt={currentUser.name || 'Avatar'}
+                className="avatar-circle-navy"
+                style={{ objectFit: 'cover' }}
+              />
+            ) : (
+              <div className="avatar-circle-navy">{currentUser.initials || 'SV'}</div>
+            )}
             <span className="online-dot-green"></span>
           </div>
           <div className="header-user-meta">
             <span className="user-meta-name">{currentUser.name}</span>
-            <span className="user-meta-role">{currentUser.role}</span>
+            <span className="user-meta-role">{roleLabel}</span>
           </div>
           <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="#45464D">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M1 1l4 4 4-4" />

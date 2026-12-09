@@ -29,8 +29,43 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
+            'role' => 'student',
+            'student_code' => 'SV'.fake()->unique()->numerify('########'),
+            'status' => 'active',
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /**
+     * Configure the user as a student with an optional student code.
+     */
+    public function student(?string $studentCode = null): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'student',
+            'student_code' => $studentCode ?? 'SV'.fake()->unique()->numerify('########'),
+        ]);
+    }
+
+    /**
+     * Configure the user as a teacher.
+     */
+    public function teacher(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'teacher',
+            'student_code' => null,
+        ]);
+    }
+
+    /**
+     * Configure the user account as inactive.
+     */
+    public function inactive(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'inactive',
+        ]);
     }
 
     /**

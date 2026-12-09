@@ -9,7 +9,7 @@ import './auth.css';
  */
 export default function Login({ defaultRole = 'student' } = {}) {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, loginStudent } = useAuth();
 
   // Role: 'student' (Học sinh / Sinh viên), 'teacher' (Giảng viên) hoặc 'admin' (Quản trị viên)
   const [role, setRole] = useState(defaultRole);
@@ -26,16 +26,19 @@ export default function Login({ defaultRole = 'student' } = {}) {
   const handleRoleChange = (newRole) => {
     setRole(newRole);
     setAlertInfo(null);
-    if (newRole === 'student') {
-      setIdentifier('sv21020015@eduquiz.vn');
-      setPassword('123456');
-    } else {
+    if (newRole === 'teacher') {
       setIdentifier('gv.nguyenan@eduquiz.vn');
       setPassword('123456');
+    } else if (newRole === 'admin') {
+      setIdentifier('admin@huce.edu.vn');
+      setPassword('123456');
+    } else {
+      setIdentifier('');
+      setPassword('');
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!identifier.trim() || !password.trim()) {
@@ -49,7 +52,30 @@ export default function Login({ defaultRole = 'student' } = {}) {
     setIsLoading(true);
     setAlertInfo(null);
 
-    // Xác thực tài khoản
+    if (role === 'student') {
+      try {
+        await loginStudent({ identifier, password });
+
+        setAlertInfo({
+          type: 'success',
+          message: 'Đăng nhập thành công với vai trò Học sinh/Sinh viên! Đang chuyển hướng...'
+        });
+
+        setTimeout(() => {
+          navigate('/student');
+        }, 500);
+      } catch (err) {
+        setAlertInfo({
+          type: 'error',
+          message: err?.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại tài khoản và mật khẩu.'
+        });
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    // Xác thực tài khoản mẫu cho Giảng viên / Quản trị viên
     setTimeout(() => {
       setIsLoading(false);
       let activeRole = role;
