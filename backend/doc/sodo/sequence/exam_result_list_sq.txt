@@ -1,0 +1,25 @@
+﻿@startuml
+actor "Giáº£ng viÃªn" as GV
+boundary "ResultList.jsx" as View
+control "ResultController.php" as Ctrl
+control "ResultService.php" as Svc
+database "DB (exam_results)" as DB
+
+GV -> View: 1: Chá»n ká»³ thi vÃ  báº¥m Xem Ä‘iá»ƒm
+View -> Ctrl: 1.1: GET /api/results?exam_id={id}
+
+Ctrl -> Svc: 1.1.1: getResultsByExam(exam_id)
+
+Svc -> DB: 1.1.1.1: Láº¥y danh sÃ¡ch Ä‘iá»ƒm cá»§a ká»³ thi
+DB --> Svc: 1.1.1.2: Tráº£ vá» dá»¯ liá»‡u Ä‘iá»ƒm
+
+Svc -> Svc: 1.1.1.3: Äá»‹nh dáº¡ng dá»¯ liá»‡u Ä‘iá»ƒm sá»‘
+
+alt CÃ³ dá»¯ liá»‡u
+    Svc --> Ctrl: 1.1.1.4: Tráº£ vá» danh sÃ¡ch káº¿t quáº£
+    Ctrl --> View: 1.1.1.4.1: 200 OK (Hiá»ƒn thá»‹ báº£ng Ä‘iá»ƒm)
+else Trá»‘ng
+    Svc --> Ctrl: 1.1.1.5: Tráº£ vá» máº£ng rá»—ng []
+    Ctrl --> View: 1.1.1.5.1: 200 OK (Hiá»ƒn thá»‹ "ChÆ°a cÃ³ thÃ­ sinh ná»™p bÃ i")
+end
+@enduml

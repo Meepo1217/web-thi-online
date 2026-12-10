@@ -15,8 +15,14 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->string('email')->unique();
-            $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
+            $table->string('role', 20)->default('student')->index();
+            $table->string('student_code', 50)->nullable()->unique();
+            $table->string('phone', 20)->nullable();
+            $table->string('avatar')->nullable();
+            $table->string('gender', 20)->nullable();
+            $table->string('status', 20)->default('active')->index();
+            $table->timestamp('email_verified_at')->nullable();
             $table->rememberToken();
             $table->timestamps();
         });

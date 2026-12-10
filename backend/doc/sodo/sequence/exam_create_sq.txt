@@ -1,0 +1,29 @@
+﻿@startuml
+actor "Giáº£ng viÃªn" as GV
+boundary "ExamForm.jsx" as View
+control "ExamController.php" as Ctrl
+control "ExamService.php" as Svc
+database "DB (exams)" as DB
+
+GV -> View: 1: Nháº­p thÃ´ng tin ká»³ thi vÃ  báº¥m ThÃªm
+View -> Ctrl: 1.1: POST /api/exams
+
+Ctrl -> Ctrl: 1.1.1: Kiá»ƒm tra tÃ­nh há»£p lá»‡ dá»¯ liá»‡u
+
+alt Sai dá»¯ liá»‡u
+    Ctrl --> View: 2: Hiá»ƒn thá»‹ thÃ´ng bÃ¡o lá»—i (422)
+else Há»£p lá»‡
+    Ctrl -> Svc: 1.1.2: createExam(examData)
+    Svc -> Svc: 1.1.2.1: Kiá»ƒm tra logic thá»i gian
+    
+    alt Thá»i gian khÃ´ng há»£p lá»‡
+        Svc --> Ctrl: 1.1.2.2: BÃ¡o lá»—i logic
+        Ctrl --> View: 1.1.2.2.1: Hiá»ƒn thá»‹ lá»—i thá»i gian khÃ´ng há»£p lá»‡
+    else Há»£p lá»‡
+        Svc -> DB: 1.1.2.3: LÆ°u thÃ´ng tin ká»³ thi má»›i
+        DB --> Svc: 1.1.2.4: ThÃ nh cÃ´ng (Tráº£ vá» ID)
+        Svc --> Ctrl: 1.1.2.5: ThÃ´ng bÃ¡o thÃªm thÃ nh cÃ´ng
+        Ctrl --> View: 1.1.2.5.1: Hiá»ƒn thá»‹ thÃ´ng bÃ¡o thÃ nh cÃ´ng
+    end
+end
+@enduml

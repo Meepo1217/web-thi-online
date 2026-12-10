@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
+import { authService } from '../../../services/authService';
+import { profileService } from '../../../services/profileService';
+import { getApiErrorMessage } from '../../../services/apiClient';
 import {
   IconUser,
   IconLock,
@@ -11,20 +14,23 @@ import TabProfile from './TabProfile';
 import TabSecurity from './TabSecurity';
 import './teacher-settings.css';
 
+const GENDER_FROM_API = { male: 'Nam', female: 'Nữ', other: 'Khác' };
+const GENDER_TO_API = { Nam: 'male', Nữ: 'female', Khác: 'other', male: 'male', female: 'female', other: 'other' };
+
 const SETTINGS_STORAGE_KEY = 'eduquiz_teacher_settings';
 
 // Dữ liệu cài đặt mặc định
 const DEFAULT_SETTINGS = {
   profile: {
-    name: 'ThS. Nguyễn Văn A',
-    email: 'teacher@hubt.edu.vn',
-    teacherId: 'GV2024-MATH01',
-    degree: 'Thạc sĩ (ThS.)',
-    department: 'Tổ Toán học THPT',
-    phone: '0987 654 321',
+    name: '',
+    email: '',
+    teacherId: '',
+    degree: '',
+    department: '',
+    phone: '',
     gender: 'Nam',
-    birthDate: '1985-08-15',
-    bio: 'Giảng viên chuyên trách bộ môn Toán học THPT, luyện thi tốt nghiệp THPT Quốc gia và Giải tích đại cương. Kinh nghiệm 12 năm giảng dạy.',
+    birthDate: '',
+    bio: '',
     avatarColor: '#0051D5',
     avatarImg: '',
   },
@@ -101,26 +107,66 @@ export default function TeacherSettings() {
     }
   };
 
-  // Lưu hồ sơ cá nhân
-  const handleSaveProfile = (newProfile) => {
-    const updated = {
-      ...settings,
-      profile: { ...newProfile },
+  // Đồng bộ hồ sơ thật từ API /auth/me khi mở trang
+  useEffect(() => {
+    let active = true;
+    authService
+      .me()
+      .then((res) => {
+        if (!active || !res?.data) return;
+        const apiUser = res.data;
+        setSettings((prev) => ({
+          ...prev,
+          profile: {
+            ...prev.profile,
+            name: apiUser.name || prev.profile.name,
+            email: apiUser.email || prev.profile.email,
+            phone: apiUser.phone || prev.profile.phone,
+            gender: GENDER_FROM_API[apiUser.gender] || prev.profile.gender,
+          },
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
     };
-    persistSettings(updated);
+  }, []);
 
-    // Đồng bộ trực tiếp sang AuthContext để toàn bộ Header và RoleSwitcher cập nhật ngay lập tức
-    if (updateUser) {
-      updateUser({
+  // Lưu hồ sơ cá nhân lên API
+  const handleSaveProfile = async (newProfile) => {
+    try {
+      const res = await profileService.updateProfile({
         name: newProfile.name,
-        email: newProfile.email,
-        department: newProfile.department,
-        avatarColor: newProfile.avatarColor,
-        avatarImg: newProfile.avatarImg,
+        phone: newProfile.phone || null,
+        gender: GENDER_TO_API[newProfile.gender] || 'other',
       });
-    }
+      const apiUser = res?.data;
 
-    showAlert('success', 'Đã lưu thông tin hồ sơ cá nhân giảng viên thành công!');
+      const updated = {
+        ...settings,
+        profile: {
+          ...newProfile,
+          name: apiUser?.name || newProfile.name,
+          phone: apiUser?.phone ?? newProfile.phone,
+        },
+      };
+      persistSettings(updated);
+
+      if (updateUser) {
+        updateUser({
+          name: updated.profile.name,
+          email: updated.profile.email,
+          phone: updated.profile.phone,
+          department: updated.profile.department,
+          avatarColor: updated.profile.avatarColor,
+          avatarImg: updated.profile.avatarImg,
+        });
+      }
+
+      showAlert('success', res?.message || 'Đã lưu thông tin hồ sơ cá nhân giảng viên thành công!');
+    } catch (error) {
+      showAlert('error', getApiErrorMessage(error, 'Không thể cập nhật thông tin cá nhân.'));
+    }
   };
 
   return (

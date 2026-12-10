@@ -1,0 +1,25 @@
+﻿@startuml
+actor "Giáº£ng viÃªn" as GV
+boundary "ExamForm.jsx" as View
+control "QuestionController.php" as Ctrl
+control "QuestionService.php" as Svc
+database "DB (questions)" as DB
+
+GV -> View: 1: Nháº­p sá»‘ lÆ°á»£ng, má»©c Ä‘á»™ vÃ  báº¥m "Sinh Ä‘á» ngáº«u nhiÃªn"
+View -> Ctrl: 1.1: GET /api/questions/random?easy=10&medium=15&hard=5
+
+Ctrl -> Svc: 1.1.1: generateRandomQuestions(params)
+
+Svc -> DB: 1.1.1.1: Truy váº¥n ngáº«u nhiÃªn cÃ¢u há»i theo má»©c Ä‘á»™ yÃªu cáº§u
+DB --> Svc: 1.1.1.2: Tráº£ vá» danh sÃ¡ch cÃ¢u há»i
+
+Svc -> Svc: 1.1.1.3: Kiá»ƒm tra xem cÃ³ Ä‘á»§ sá»‘ lÆ°á»£ng cÃ¢u há»i hay khÃ´ng
+
+alt KhÃ´ng Ä‘á»§ cÃ¢u há»i trong kho
+    Svc --> Ctrl: 1.1.1.4: BÃ¡o lá»—i thiáº¿u dá»¯ liá»‡u
+    Ctrl --> View: 1.1.1.4.1: 400 Bad Request (BÃ¡o "NgÃ¢n hÃ ng khÃ´ng Ä‘á»§ cÃ¢u há»i")
+else Äá»§ sá»‘ lÆ°á»£ng
+    Svc --> Ctrl: 1.1.1.5: Tráº£ vá» danh sÃ¡ch cÃ¢u há»i ngáº«u nhiÃªn
+    Ctrl --> View: 1.1.1.5.1: 200 OK (Hiá»ƒn thá»‹ danh sÃ¡ch cÃ¢u há»i vÃ o form Ä‘á» thi)
+end
+@enduml

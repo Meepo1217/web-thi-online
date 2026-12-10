@@ -11,7 +11,6 @@ export default defineConfig({
   resolve: {
     alias: {
       'react-router-dom': path.resolve(__dirname, './src/shims/react-router-dom.jsx'),
-      'axios': path.resolve(__dirname, './src/shims/axios.js'),
     }
   }
 })

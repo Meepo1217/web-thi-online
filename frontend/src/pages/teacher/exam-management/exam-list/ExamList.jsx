@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import ExamCard from './ExamCard';
 import QuestionPagination from '../../question-bank/question-list/QuestionPagination';
@@ -18,10 +18,38 @@ import {
 import {
   EXAM_SUBJECT_INFO,
   EXAM_FILTER_OPTIONS,
-  INITIAL_EXAMS,
 } from './examListData';
+import { examService } from '../../../../services/examService';
+import { subjectService } from '../../../../services/subjectService';
+import { getApiErrorMessage } from '../../../../services/apiClient';
 import '../../question-bank/question-list/question-list.css';
 import '../../question-bank/question-delete/question-delete.css';
+
+const STATUS_BADGE = {
+  published: { level: 'ĐÃ XUẤT BẢN', levelType: 'van-dung' },
+  draft: { level: 'BẢN NHÁP', levelType: 'thong-hieu' },
+  archived: { level: 'LƯU TRỮ', levelType: 'nhan-biet' },
+};
+
+function mapExamToCard(exam) {
+  const badge = STATUS_BADGE[exam.status] || STATUS_BADGE.draft;
+  return {
+    id: exam.id,
+    code: exam.code || `#EX-${exam.id}`,
+    title: exam.title,
+    description: exam.description || 'Đề thi trắc nghiệm 4 đáp án.',
+    duration: `${exam.duration} phút`,
+    durationMinutes: exam.duration,
+    questionCount: exam.total_questions ?? exam.exam_questions_count ?? 0,
+    status: exam.status,
+    level: badge.level,
+    levelType: badge.levelType,
+    tags: [exam.subject?.code, exam.status === 'published' ? 'Sẵn sàng' : 'Bản nháp'].filter(Boolean),
+    author: 'Giảng viên',
+    date: exam.created_at ? new Date(exam.created_at).toLocaleDateString('vi-VN') : '',
+    usageCount: exam.sessions_count ?? 0,
+  };
+}
 
 /**
  * ExamList - Màn hình Danh sách đề thi (Level 3)
@@ -33,31 +61,22 @@ export default function ExamList() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Nhận thông tin môn học & chương truyền qua navigation state
-  const subjectTitle = location.state?.subjectTitle || EXAM_SUBJECT_INFO.name;
+  const [subjectTitle, setSubjectTitle] = useState(
+    location.state?.subjectTitle || EXAM_SUBJECT_INFO.name
+  );
   const chapterTitle = location.state?.chapterTitle || EXAM_SUBJECT_INFO.chapterTitle;
 
-  const [exams, setExams] = useState(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem('created_exams_list') || '[]');
-      if (Array.isArray(stored) && stored.length > 0) {
-        return [...stored, ...INITIAL_EXAMS];
-      }
-    } catch (e) {}
-    return INITIAL_EXAMS;
-  });
+  const [exams, setExams] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [feedback, setFeedback] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterLevel, setFilterLevel] = useState('all');
-  const [activeChips, setActiveChips] = useState([
-    { id: 'subject', label: 'TOÁN 12', color: 'blue' },
-  ]);
+  const [activeChips, setActiveChips] = useState([]);
 
-  // Phân trang
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
-  // Modals state
   const [deleteModalState, setDeleteModalState] = useState({
     isOpen: false,
     exam: null,
@@ -65,6 +84,40 @@ export default function ExamList() {
   });
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+
+  const fetchExams = useCallback(async () => {
+    setIsLoading(true);
+    setFeedback(null);
+    try {
+      const params = { per_page: 100 };
+      if (subjectId && /^\d+$/.test(String(subjectId))) {
+        params.subject_id = Number(subjectId);
+      }
+      const res = await examService.getExams(params);
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      setExams(rows.map(mapExamToCard));
+
+      if (subjectId && /^\d+$/.test(String(subjectId))) {
+        subjectService
+          .getSubjectDetail(subjectId)
+          .then((subRes) => {
+            if (subRes?.data?.name) setSubjectTitle(subRes.data.name);
+          })
+          .catch(() => {});
+      }
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        message: getApiErrorMessage(error, 'Không thể tải danh sách đề thi.'),
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [subjectId]);
+
+  useEffect(() => {
+    fetchExams();
+  }, [fetchExams]);
 
   // Toggle chọn một đề thi
   const handleToggleSelect = (examId) => {
@@ -128,37 +181,61 @@ export default function ExamList() {
     });
   };
 
-  // Xác nhận xóa
-  const handleConfirmDelete = () => {
-    if (deleteModalState.count > 1) {
-      setExams((prev) => prev.filter((e) => !selectedIds.includes(e.id)));
-      setSelectedIds([]);
-    } else if (deleteModalState.exam?.id) {
-      setExams((prev) => prev.filter((e) => e.id !== deleteModalState.exam.id));
-      setSelectedIds((prev) => prev.filter((id) => id !== deleteModalState.exam.id));
+  // Xác nhận xóa trên API thật
+  const handleConfirmDelete = async () => {
+    setFeedback(null);
+    try {
+      if (deleteModalState.count > 1) {
+        await Promise.all(selectedIds.map((id) => examService.deleteExam(id)));
+        setExams((prev) => prev.filter((e) => !selectedIds.includes(e.id)));
+        setSelectedIds([]);
+        setFeedback({ type: 'success', message: 'Đã xóa các đề thi đã chọn.' });
+      } else if (deleteModalState.exam?.id) {
+        await examService.deleteExam(deleteModalState.exam.id);
+        setExams((prev) => prev.filter((e) => e.id !== deleteModalState.exam.id));
+        setSelectedIds((prev) => prev.filter((id) => id !== deleteModalState.exam.id));
+        setFeedback({ type: 'success', message: 'Đã xóa đề thi thành công.' });
+      }
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        message: getApiErrorMessage(error, 'Không thể xóa đề thi.'),
+      });
+    } finally {
+      setDeleteModalState({ isOpen: false, exam: null, count: 1 });
     }
-    setDeleteModalState({ isOpen: false, exam: null, count: 1 });
   };
 
-  // Thêm đề thi mới nhanh
-  const handleCreateExam = (examTitle) => {
-    const nextIdx = exams.length + 1;
-    const newExam = {
-      id: `EXAM-12-${String(nextIdx).padStart(3, '0')}`,
-      code: `#EXAM-12-${String(nextIdx).padStart(3, '0')}`,
-      title: examTitle,
-      description: 'Đề thi trắc nghiệm mới khởi tạo trong chuyên đề.',
-      duration: '45 phút',
-      questionCount: 40,
-      level: 'VẬN DỤNG',
-      levelType: 'van-dung',
-      tags: ['Đề mới', 'Trắc nghiệm'],
-      author: 'Bạn (Giảng viên)',
-      date: 'Vừa xong',
-      usageCount: 0,
-    };
-    setExams((prev) => [newExam, ...prev]);
-    setIsCreateModalOpen(false);
+  // Thêm đề thi mới nhanh trên API thật
+  const handleCreateExam = async (examTitle) => {
+    setFeedback(null);
+    try {
+      let targetSubjectId = subjectId && /^\d+$/.test(String(subjectId)) ? Number(subjectId) : null;
+      if (!targetSubjectId) {
+        const subRes = await subjectService.getSubjects({ per_page: 1 });
+        targetSubjectId = subRes?.data?.[0]?.id || null;
+      }
+      if (!targetSubjectId) {
+        setFeedback({ type: 'error', message: 'Vui lòng tạo ít nhất 1 môn học trước khi tạo đề thi.' });
+        return;
+      }
+
+      const res = await examService.createExam({
+        subject_id: targetSubjectId,
+        title: examTitle.trim(),
+        duration: 45,
+        pass_score: 5.0,
+      });
+      const created = mapExamToCard(res.data);
+      setExams((prev) => [created, ...prev]);
+      setIsCreateModalOpen(false);
+      setFeedback({ type: 'success', message: `Đã tạo đề thi "${created.title}" thành công.` });
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        message: getApiErrorMessage(error, 'Không thể tạo đề thi mới.'),
+      });
+    }
   };
 
   // Lọc đề thi

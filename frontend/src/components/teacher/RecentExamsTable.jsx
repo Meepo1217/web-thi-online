@@ -9,48 +9,7 @@ import {
 } from '../ui/icons';
 
 // Dữ liệu mẫu danh sách đề thi
-export const RECENT_EXAMS_DATA = [
-  {
-    id: 'exam-1',
-    title: 'Cơ sở dữ liệu nâng cao - HK2',
-    codeInfo: 'Mã: CSDL-02 • 4 mã đề hoán vị',
-    questionsCount: 50,
-    duration: '60p',
-    status: 'Đang thi',
-    statusVariant: 'active', // nền #DCE9FF, chữ #0051D5
-    category: 'ongoing',
-  },
-  {
-    id: 'exam-2',
-    title: 'Cấu trúc dữ liệu & Giải thuật',
-    codeInfo: 'Mã: CTDL-01 • 2 mã đề',
-    questionsCount: 40,
-    duration: '45p',
-    status: 'Sắp diễn ra',
-    statusVariant: 'upcoming', // nền #DCE9FF, chữ #0051D5
-    category: 'upcoming',
-  },
-  {
-    id: 'exam-3',
-    title: 'Lập trình mạng căn bản',
-    codeInfo: 'Mã: LTM-04 • Tự luận + Trắc nghiệm',
-    questionsCount: 30,
-    duration: '45p',
-    status: 'Đã chấm',
-    statusVariant: 'completed', // nền #E5EEFF, chữ #45464D
-    category: 'completed',
-  },
-  {
-    id: 'exam-4',
-    title: 'Kiến trúc máy tính & Vi xử lý',
-    codeInfo: 'Mã: KTMT-01 • Ngân hàng đề mở',
-    questionsCount: 60,
-    duration: '90p',
-    status: 'Bản nháp',
-    statusVariant: 'draft', // nền #DCE9FF, chữ #45464D
-    category: 'draft',
-  },
-];
+export const RECENT_EXAMS_DATA = [];
 
 const FILTER_PILLS = [
   { id: 'all', label: 'Tất cả' },

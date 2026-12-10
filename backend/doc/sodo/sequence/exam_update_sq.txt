@@ -1,0 +1,32 @@
+﻿@startuml
+actor "Giáº£ng viÃªn" as GV
+boundary "ExamList.jsx" as View
+control "ExamController.php" as Ctrl
+control "ExamService.php" as Svc
+database "DB (exams)" as DB
+
+GV -> View: 1: Sá»­a thÃ´ng tin ká»³ thi vÃ  báº¥m Cáº­p nháº­t
+View -> Ctrl: 1.1: PUT /api/exams/{id}
+
+Ctrl -> Ctrl: 1.1.1: Kiá»ƒm tra tÃ­nh há»£p lá»‡ dá»¯ liá»‡u má»›i
+
+alt Sai dá»¯ liá»‡u
+    Ctrl --> View: 2: Hiá»ƒn thá»‹ lá»—i dá»¯ liá»‡u khÃ´ng há»£p lá»‡
+else Há»£p lá»‡
+    Ctrl -> Svc: 1.1.2: updateExam(id, examData)
+    Svc -> DB: 1.1.2.1: Láº¥y thÃ´ng tin ká»³ thi theo ID
+    DB --> Svc: 1.1.2.2: Tráº£ vá» dá»¯ liá»‡u gá»‘c
+    
+    Svc -> Svc: 1.1.2.3: Kiá»ƒm tra tráº¡ng thÃ¡i ká»³ thi
+    
+    alt Äang diá»…n ra
+        Svc --> Ctrl: 1.1.2.4: BÃ¡o lá»—i khÃ´ng thá»ƒ sá»­a
+        Ctrl --> View: 1.1.2.4.1: Hiá»ƒn thá»‹ thÃ´ng bÃ¡o lá»—i tráº¡ng thÃ¡i
+    else Há»£p lá»‡
+        Svc -> DB: 1.1.2.5: Cáº­p nháº­t dá»¯ liá»‡u
+        DB --> Svc: 1.1.2.6: ThÃ nh cÃ´ng
+        Svc --> Ctrl: 1.1.2.7: ThÃ´ng bÃ¡o cáº­p nháº­t thÃ nh cÃ´ng
+        Ctrl --> View: 1.1.2.7.1: Hiá»ƒn thá»‹ thÃ´ng bÃ¡o cáº­p nháº­t thÃ nh cÃ´ng
+    end
+end
+@enduml

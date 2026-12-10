@@ -1,0 +1,28 @@
+﻿@startuml
+' Khai bÃ¡o cÃ¡c thÃ nh pháº§n chuáº©n BCE
+actor "Giáº£ng viÃªn" as GV
+boundary "StudentList.jsx" as View
+control "StudentController.php" as Ctrl
+control "StudentService.php" as Svc
+database "DB (users)" as DB
+
+GV -> View: 1: Nháº­p tá»« khÃ³a vÃ  báº¥m TÃ¬m kiáº¿m
+View -> Ctrl: 1.1: GET /api/students?search={keyword}
+
+Ctrl -> Svc: 1.1.1: searchStudents(keyword)
+
+Svc -> DB: 1.1.1.1: SELECT * FROM users WHERE name LIKE %keyword%
+DB --> Svc: 1.1.1.2: Tráº£ vá» danh sÃ¡ch káº¿t quáº£
+
+Svc -> Svc: 1.1.1.3: Kiá»ƒm tra sá»‘ lÆ°á»£ng káº¿t quáº£
+
+alt CÃ³ dá»¯ liá»‡u
+    Svc --> Ctrl: 1.1.1.4: Tráº£ vá» máº£ng chá»©a dá»¯ liá»‡u
+    Ctrl --> View: 1.1.1.4.1: 200 OK (KÃ¨m danh sÃ¡ch JSON)
+    View --> GV: Hiá»ƒn thá»‹ danh sÃ¡ch thÃ­ sinh lÃªn báº£ng
+else Trá»‘ng (KhÃ´ng tÃ¬m tháº¥y)
+    Svc --> Ctrl: 1.1.1.5: Tráº£ vá» máº£ng rá»—ng []
+    Ctrl --> View: 1.1.1.5.1: 200 OK (Máº£ng rá»—ng)
+    View --> GV: Hiá»ƒn thá»‹ thÃ´ng bÃ¡o "KhÃ´ng tÃ¬m tháº¥y káº¿t quáº£ nÃ o"
+end
+@enduml

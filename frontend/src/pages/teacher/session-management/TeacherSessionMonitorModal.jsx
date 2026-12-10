@@ -15,23 +15,7 @@ export default function TeacherSessionMonitorModal({
 }) {
   if (!isOpen || !session) return null;
 
-  // Dữ liệu mẫu thí sinh trong phòng thi
-  const [students, setStudents] = useState([
-    { id: '1', mssv: '21020015', name: 'Nguyễn Văn An', class: '12A1', progress: '36/40', status: 'working', warnings: 0, score: null },
-    { id: '2', mssv: '21020016', name: 'Trần Thị Mai', class: '12A1', progress: '40/40', status: 'submitted', warnings: 0, score: '9.2' },
-    { id: '3', mssv: '21020017', name: 'Lê Hoàng Nam', class: '12A1', progress: '28/40', status: 'working', warnings: 1, score: null },
-    { id: '4', mssv: '21020018', name: 'Phạm Minh Đức', class: '12A1', progress: '40/40', status: 'submitted', warnings: 0, score: '8.6' },
-    { id: '5', mssv: '21020019', name: 'Hoàng Thùy Linh', class: '12A1', progress: '32/40', status: 'working', warnings: 0, score: null },
-    { id: '6', mssv: '21020020', name: 'Vũ Quốc Huy', class: '12A1', progress: '19/40', status: 'working', warnings: 2, score: null },
-    { id: '7', mssv: '21020021', name: 'Đặng Thu Hằng', class: '12A1', progress: '40/40', status: 'submitted', warnings: 0, score: '9.5' },
-    { id: '8', mssv: '21020022', name: 'Bùi Gia Bảo', class: '12A1', progress: '12/40', status: 'working', warnings: 0, score: null },
-    { id: '9', mssv: '21020023', name: 'Đỗ Tuấn Kiệt', class: '12A1', progress: '25/40', status: 'working', warnings: 0, score: null },
-    { id: '10', mssv: '21020024', name: 'Ngô Phương Thảo', class: '12A1', progress: '40/40', status: 'submitted', warnings: 0, score: '8.8' },
-    { id: '11', mssv: '21020025', name: 'Dương Văn Toàn', class: '12A1', progress: '34/40', status: 'working', warnings: 1, score: null },
-    { id: '12', mssv: '21020026', name: 'Hà Thị Bích Ngọc', class: '12A1', progress: '40/40', status: 'submitted', warnings: 0, score: '9.0' },
-    { id: '13', mssv: '21020027', name: 'Trịnh Công Sơn', class: '12A1', progress: '22/40', status: 'working', warnings: 0, score: null },
-    { id: '14', mssv: '21020028', name: 'Phan Như Quỳnh', class: '12A1', progress: '39/40', status: 'working', warnings: 0, score: null },
-  ]);
+  const [students, setStudents] = useState([]);
 
   const [remainingTime, setRemainingTime] = useState('28 phút 15 giây');
 

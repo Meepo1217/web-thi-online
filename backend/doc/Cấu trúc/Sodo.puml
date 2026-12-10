@@ -1,0 +1,119 @@
+@startuml
+left to right direction
+skinparam linetype polyline
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam defaultFontColor #000000
+skinparam roundcorner 4
+skinparam nodesep 45
+skinparam ranksep 65
+
+skinparam package {
+    BackgroundColor #FFFFFF
+    BorderColor #000000
+    BorderThickness 1.5
+    FontColor #000000
+    FontStyle bold
+}
+
+skinparam folder {
+    BackgroundColor #FFFFFF
+    BorderColor #000000
+    BorderThickness 1.2
+    FontColor #000000
+}
+
+skinparam database {
+    BackgroundColor #FFFFFF
+    BorderColor #000000
+    BorderThickness 1.5
+    FontColor #000000
+}
+
+skinparam arrow {
+    Color #000000
+    FontColor #000000
+    Thickness 1.2
+}
+
+skinparam legend {
+    BackgroundColor #FFFFFF
+    BorderColor #000000
+    BorderThickness 1.2
+    FontColor #000000
+}
+
+' 1. FRONTEND (Bên trái)
+package "frontend/src/" as FE {
+    folder "components/\n(Khối UI con)" as components
+    folder "context/\n(Auth & Token)" as context
+    folder "utils/\n(Tiện ích & Tải file)" as utils
+
+    folder "pages/\n(Màn hình chính)" as pages
+    folder "services/\n(Axios API)" as fe_services
+
+    components <--> pages : Props / Event
+    context <--> pages : User / Token
+    pages -down-> services : Gọi API
+    pages -down-> utils : Tải file
+}
+
+' 2. BACKEND (Ở giữa - Dàn 4 lớp từ trái sang phải)
+package "backend/" as BE {
+    ' Lớp 1: Cổng vào
+    folder "routes/\n(/api/v1/...)" as routes
+    folder "app/Http/Middleware/\n(Token & Role)" as middleware
+    folder "app/Http/Requests/\n(Validate)" as requests
+
+    ' Lớp 2: Điều hướng & Quyền
+    folder "app/Http/Controllers/\n(Điều hướng)" as controllers
+    folder "app/Policies/\n(Quyền bản ghi)" as policies
+
+    ' Lớp 3: Nghiệp vụ & Dữ liệu
+    folder "app/Services/\n(Logic nghiệp vụ)" as be_services
+    folder "app/Enums/\n(Hằng số)" as enums
+    folder "app/Services/Excel/\n(Đọc/Ghi .xlsx)" as excel_services
+    folder "app/Models/\n(Eloquent ORM)" as models
+
+    ' Lớp 4: Đóng gói đầu ra & Bắt lỗi
+    folder "app/Http/Resources/\n(Lọc trường JSON)" as resources
+    folder "app/Traits/\n(Khuôn JSON chuẩn)" as traits
+    folder "bootstrap/\n(Bắt lỗi -> JSON)" as bootstrap
+
+    ' Luồng đi dọc trong từng lớp
+    routes -down-> middleware
+    middleware -down-> requests
+    controllers <--> policies : Check quyền
+    be_services -down-> enums : Dùng hằng
+    be_services <--> models : Đọc / Ghi
+    excel_services <--> models : Đọc / Ghi lô
+    resources -down-> traits
+}
+
+' 3. DATABASE (Bên phải)
+database "Supabase\nPostgreSQL" as DB
+
+' --- LUỒNG XỬ LÝ CHÍNH (Đường nét liền) ---
+fe_services -right=> routes : 1. Request\n(JSON / .xlsx)
+requests -right-> controllers : 2. Dữ liệu sạch
+controllers -right-> be_services : Nghiệp vụ
+controllers -right-> excel_services : Xử lý Excel
+controllers -right-> resources : 3. Kết quả thô
+traits -left=> fe_services : 4. JSON thành công
+models <==> DB : SQL Query
+
+' --- LUỒNG NGOẠI LỆ & PHỤ TRỢ (Đường nét đứt) ---
+requests .right.> bootstrap : Lỗi 401/403/422
+be_services .right.> bootstrap : Lỗi quyền/500
+bootstrap .left.> fe_services : JSON lỗi chuẩn
+excel_services .left.> utils : Stream .xlsx
+
+' --- GHI CHÚ KÝ HIỆU ---
+legend bottom left
+  <b>GHI CHÚ ĐƯỜNG NỐI:</b>
+  ━━━▶  <b>Đường nét liền:</b> Luồng xử lý chính (Gửi Request, xử lý nghiệp vụ, truy vấn DB & trả JSON thành công)
+  ┄┄┄▶  <b>Đường nét đứt:</b> Luồng ngoại lệ & phụ trợ (Bắt lỗi HTTP 401/403/422/500 & tải file .xlsx)
+endlegend
+@enduml

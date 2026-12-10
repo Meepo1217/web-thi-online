@@ -14,7 +14,24 @@ import {
 } from '../../../components/ui/icons';
 import TeacherResultDetailModal from './TeacherResultDetailModal';
 import ExamResultPage from '../../student/ExamResultPage';
+import { resultService } from '../../../services/resultService';
 import './teacher-results.css';
+
+function computeRank(score) {
+  if (score === null || score === undefined) return 'Đang thi';
+  if (score >= 9.0) return 'Xuất sắc';
+  if (score >= 8.0) return 'Giỏi';
+  if (score >= 6.5) return 'Khá';
+  if (score >= 5.0) return 'Trung bình';
+  return 'Chưa đạt';
+}
+
+function formatDurationSeconds(seconds) {
+  if (!seconds && seconds !== 0) return 'Đang làm bài';
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins} phút ${secs} giây`;
+}
 
 // Dữ liệu các kỳ thi đã kết thúc và danh sách sinh viên đã nộp bài
 const INITIAL_FINISHED_SESSIONS = [
@@ -443,7 +460,7 @@ const INITIAL_FINISHED_SESSIONS = [
 ];
 
 export default function TeacherResults() {
-  const [sessions, setSessions] = useState(INITIAL_FINISHED_SESSIONS);
+  const [sessions, setSessions] = useState([]);
   // selectedSession: null => Xem danh sách các kỳ thi kết thúc; object => Xem danh sách sinh viên của kỳ thi đó
   const [selectedSession, setSelectedSession] = useState(null);
   // viewingStudent: null => Xem danh sách sinh viên; object => Kế thừa màn hình ExamResultPage của sinh viên đó
@@ -463,47 +480,86 @@ export default function TeacherResults() {
   const [activeSubmission, setActiveSubmission] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Lấy thêm các ca thi completed từ localStorage nếu có
+  // Tải danh sách ca thi thật từ API kết quả
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('eduquiz_teacher_sessions');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        const completedStored = parsed.filter(s => s.category === 'completed');
-        if (completedStored.length > 0) {
-          // Merge tránh trùng id
-          setSessions(prev => {
-            const existingIds = new Set(prev.map(p => p.id));
-            const newOnes = completedStored
-              .filter(s => !existingIds.has(s.id))
-              .map(s => ({
-                id: s.id,
-                sessionCode: `${s.room} - ${s.shift || 'Ca thi'}`,
-                title: s.title,
-                room: s.room,
-                department: s.department || 'KHOA CÔNG NGHỆ THÔNG TIN',
-                date: s.date || 'Hôm nay',
-                timeWindow: s.timeRange || '08:00 - 09:30',
-                duration: s.duration || '60 phút',
-                questionsCount: parseInt(s.questions, 10) || 40,
-                totalStudents: parseInt(s.studentsCount, 10) || 45,
-                submittedCount: s.submittedCount || 45,
-                gpa: 8.2,
-                passRate: '96%',
-                maxScore: 9.8,
-                submissions: INITIAL_FINISHED_SESSIONS[0].submissions.map(sub => ({
-                  ...sub,
-                  id: `SUB-${s.id}-${sub.studentMssv}`
-                }))
-              }));
-            return [...prev, ...newOnes];
-          });
-        }
-      }
-    } catch {
-      // Bỏ qua lỗi parse
-    }
+    let active = true;
+    resultService
+      .getSessionSummaries()
+      .then((res) => {
+        if (!active || !Array.isArray(res?.data)) return;
+        const mapped = res.data.map((ses) => {
+          const startDate = ses.start_time ? new Date(ses.start_time) : null;
+          const endDate = ses.end_time ? new Date(ses.end_time) : null;
+          return {
+            id: ses.id,
+            sessionCode: ses.room || `CA-${ses.id}`,
+            title: ses.title,
+            subjectName: ses.exam?.subject_name || ses.exam?.title || 'Chưa phân môn',
+            room: ses.room || 'Phòng trực tuyến',
+            department: ses.department || 'KHOA CÔNG NGHỆ THÔNG TIN',
+            date: startDate ? startDate.toLocaleDateString('vi-VN') : 'Hôm nay',
+            timeWindow:
+              startDate && endDate
+                ? `${startDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} - ${endDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+                : `${ses.duration || 45} phút`,
+            duration: `${ses.duration || 45} phút`,
+            questionsCount: ses.exam?.total_questions ?? 0,
+            totalStudents: ses.stats?.total_attempts ?? 0,
+            submittedCount: ses.stats?.submitted_count ?? 0,
+            gpa: ses.stats?.avg_score ?? 0,
+            passRate: `${ses.stats?.pass_rate ?? 0}%`,
+            maxScore: ses.stats?.max_score ?? 0,
+            submissions: [],
+            isFromApi: true,
+          };
+        });
+        setSessions(mapped);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
+
+  // Tải danh sách bài làm chi tiết khi chọn 1 ca thi thật
+  useEffect(() => {
+    if (!selectedSession?.isFromApi) return;
+    let active = true;
+    resultService
+      .getSessionResults(selectedSession.id)
+      .then((res) => {
+        if (!active || !Array.isArray(res?.data)) return;
+        const mappedSubs = res.data.map((r) => {
+          const scoreVal = r.score !== null && r.score !== undefined ? Number(r.score) : 0;
+          return {
+            id: r.id,
+            studentName: r.student?.name || `Thí sinh #${r.user_id}`,
+            studentMssv: r.student?.student_code || `SV-${r.user_id}`,
+            className: r.violation_count > 0 ? `Vi phạm (${r.violation_count})` : 'Hợp lệ',
+            submittedAt: r.submitted_at
+              ? new Date(r.submitted_at).toLocaleString('vi-VN')
+              : 'Đang làm bài',
+            durationSpent: formatDurationSeconds(r.duration_spent_seconds),
+            correctCount: Math.round(scoreVal),
+            wrongCount: Math.max(0, (selectedSession.questionsCount || 10) - Math.round(scoreVal)),
+            skipCount: 0,
+            totalQuestions: selectedSession.questionsCount || 10,
+            score: scoreVal,
+            rank: computeRank(r.score),
+            violationCount: r.violation_count ?? 0,
+            status: r.status,
+          };
+        });
+
+        setSelectedSession((prev) =>
+          prev && prev.id === selectedSession.id ? { ...prev, submissions: mappedSubs } : prev
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [selectedSession?.id, selectedSession?.isFromApi, selectedSession?.questionsCount]);
 
   // Lọc danh sách kỳ thi kết thúc (Level 1)
   const filteredSessions = useMemo(() => {
@@ -511,9 +567,10 @@ export default function TeacherResults() {
       if (searchSession.trim()) {
         const q = searchSession.toLowerCase();
         const matchTitle = ses.title.toLowerCase().includes(q);
+        const matchSubject = (ses.subjectName || '').toLowerCase().includes(q);
         const matchCode = ses.sessionCode.toLowerCase().includes(q);
         const matchRoom = ses.room.toLowerCase().includes(q);
-        if (!matchTitle && !matchCode && !matchRoom) return false;
+        if (!matchTitle && !matchSubject && !matchCode && !matchRoom) return false;
       }
       return true;
     });
@@ -840,17 +897,18 @@ export default function TeacherResults() {
               <thead>
                 <tr>
                   <th style={{ width: '50px', textAlign: 'center' }}>STT</th>
-                  <th>Kỳ thi / Môn học</th>
+                  <th>Tên kỳ thi</th>
+                  <th>Môn thi</th>
                   <th>Ngày thi</th>
-                  <th style={{ textAlign: 'center' }}>Điểm trung bình (GPA)</th>
-                  <th style={{ textAlign: 'center' }}>Tỷ lệ đạt</th>
+                  <th style={{ textAlign: 'center' }}>Số thí sinh thi</th>
+                  <th style={{ textAlign: 'center' }}>Điểm trung bình</th>
                   <th style={{ textAlign: 'center', width: '140px' }}>Hành động</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredSessions.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '48px 16px', color: '#64748B' }}>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '48px 16px', color: '#64748B' }}>
                       <div style={{ fontSize: '15px', fontWeight: 600, color: '#334155' }}>
                         Không tìm thấy kỳ thi đã kết thúc nào
                       </div>
@@ -886,18 +944,23 @@ export default function TeacherResults() {
                         </div>
                       </td>
                       <td>
+                        <span style={{ fontWeight: 600, color: '#0B1C30', fontSize: '13.5px' }}>
+                          {ses.subjectName}
+                        </span>
+                      </td>
+                      <td>
                         <span className="tr-time-text">
                           {ses.date}
                         </span>
                       </td>
                       <td style={{ textAlign: 'center' }}>
-                        <span style={{ fontWeight: 600, fontSize: '13.5px', color: '#0B1C30' }}>
-                          {ses.gpa}
+                        <span style={{ fontWeight: 600, fontSize: '13.5px', color: '#334155' }}>
+                          {ses.totalStudents} thí sinh
                         </span>
                       </td>
                       <td style={{ textAlign: 'center' }}>
-                        <span style={{ color: '#059669', fontWeight: 600, fontSize: '13px' }}>
-                          {ses.passRate}
+                        <span style={{ fontWeight: 600, fontSize: '13.5px', color: '#0B1C30' }}>
+                          {ses.gpa}
                         </span>
                       </td>
                       <td style={{ textAlign: 'center' }}>

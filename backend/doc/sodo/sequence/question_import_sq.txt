@@ -1,0 +1,31 @@
+﻿@startuml
+actor "Giáº£ng viÃªn" as GV
+boundary "QuestionList.jsx" as View
+control "QuestionController.php" as Ctrl
+control "QuestionService.php" as Svc
+database "DB (questions,\nanswers)" as DB
+
+GV -> View: 1: Chá»n file Excel vÃ  báº¥m Import
+View -> Ctrl: 1.1: POST /api/questions/import (Gá»­i kÃ¨m file)
+
+Ctrl -> Ctrl: 1.1.1: Kiá»ƒm tra Ä‘á»‹nh dáº¡ng file (.xlsx, .xls)
+
+alt File khÃ´ng há»£p lá»‡
+    Ctrl --> View: 2: Hiá»ƒn thá»‹ thÃ´ng bÃ¡o "File khÃ´ng Ä‘Ãºng Ä‘á»‹nh dáº¡ng"
+else File há»£p lá»‡
+    Ctrl -> Svc: 1.1.2: importQuestionsFromExcel(file)
+    
+    Svc -> Svc: 1.1.2.1: Äá»c vÃ  bÃ³c tÃ¡ch dá»¯ liá»‡u tá»« file Excel
+    
+    alt Lá»—i cáº¥u trÃºc file (Thiáº¿u cá»™t, sai Ä‘á»‹nh dáº¡ng)
+        Svc --> Ctrl: 1.1.2.2: BÃ¡o lá»—i cáº¥u trÃºc file
+        Ctrl --> View: 1.1.2.2.1: Hiá»ƒn thá»‹ thÃ´ng bÃ¡o "File sai biá»ƒu máº«u quy Ä‘á»‹nh"
+    else Dá»¯ liá»‡u chuáº©n xÃ¡c
+        Svc -> DB: 1.1.2.3: LÆ°u hÃ ng loáº¡t cÃ¢u há»i vÃ  Ä‘Ã¡p Ã¡n (Insert Batch)
+        DB --> Svc: 1.1.2.4: ThÃ nh cÃ´ng
+        
+        Svc --> Ctrl: 1.1.2.5: Tráº£ vá» sá»‘ lÆ°á»£ng cÃ¢u Ä‘Ã£ import
+        Ctrl --> View: 1.1.2.5.1: 200 OK (Hiá»ƒn thá»‹ "Import thÃ nh cÃ´ng X cÃ¢u há»i")
+    end
+end
+@enduml

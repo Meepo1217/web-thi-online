@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import CreateHeaderActionBar from './CreateHeaderActionBar';
 import CreateStemEditor from './CreateStemEditor';
@@ -7,7 +7,20 @@ import CreateSolutionEditor from './CreateSolutionEditor';
 import CreateTaxonomyPanel from './CreateTaxonomyPanel';
 import CreateSettingsPanel from './CreateSettingsPanel';
 import { INITIAL_CREATE_QUESTION } from './questionCreateData';
+import { questionService } from '../../../../services/questionService';
+import { subjectService } from '../../../../services/subjectService';
+import { getApiErrorMessage } from '../../../../services/apiClient';
 import './question-create.css';
+
+const BLOOM_TO_DIFFICULTY = {
+  'nhan-biet': 'easy',
+  'thong-hieu': 'medium',
+  'van-dung': 'hard',
+  'van-dung-cao': 'hard',
+  easy: 'easy',
+  medium: 'medium',
+  hard: 'hard',
+};
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
@@ -37,6 +50,24 @@ export default function QuestionCreate() {
   });
 
   const [isSaving, setIsSaving] = useState(false);
+  const [resolvedSubjectId, setResolvedSubjectId] = useState(
+    subjectId && /^\d+$/.test(String(subjectId)) ? Number(subjectId) : null
+  );
+  const resolvedChapterId = location.state?.chapterId && /^\d+$/.test(String(location.state.chapterId))
+    ? Number(location.state.chapterId)
+    : null;
+
+  useEffect(() => {
+    if (resolvedSubjectId) return;
+    subjectService
+      .getSubjects({ per_page: 1 })
+      .then((res) => {
+        if (res?.data?.[0]?.id) {
+          setResolvedSubjectId(res.data[0].id);
+        }
+      })
+      .catch(() => {});
+  }, [resolvedSubjectId]);
 
   // 1. Cập nhật đề bài
   const handleChangeStem = (stemText) => {
@@ -129,10 +160,14 @@ export default function QuestionCreate() {
     }));
   };
 
-  // Kiểm tra tính hợp lệ của câu hỏi
+  // Kiểm tra tính hợp lệ của câu hỏi (thuần chọn 1 trong 4 đáp án)
   const validateQuestion = () => {
     if (!question.stem.trim()) {
       alert('Vui lòng nhập nội dung đề bài câu hỏi.');
+      return false;
+    }
+    if (question.options.length !== 4) {
+      alert('Hệ thống chỉ hỗ trợ câu hỏi trắc nghiệm đúng 4 đáp án (A, B, C, D).');
       return false;
     }
     const emptyOption = question.options.find((opt) => !opt.text.trim());
@@ -140,13 +175,27 @@ export default function QuestionCreate() {
       alert(`Vui lòng nhập nội dung cho phương án ${emptyOption.letter}.`);
       return false;
     }
-    const hasCorrect = question.options.some((opt) => opt.isCorrect);
-    if (!hasCorrect) {
-      alert('Vui lòng chọn ít nhất một đáp án đúng bằng cách đánh dấu vào nút tròn.');
+    const correctCount = question.options.filter((opt) => opt.isCorrect).length;
+    if (correctCount !== 1) {
+      alert('Vui lòng chọn đúng 1 đáp án đúng.');
       return false;
     }
     return true;
   };
+
+  const buildPayload = () => ({
+    subject_id: resolvedSubjectId,
+    chapter_id: resolvedChapterId,
+    content: question.stem.trim(),
+    difficulty: BLOOM_TO_DIFFICULTY[question.taxonomy?.bloom] || 'medium',
+    explanation: question.solution?.trim() || null,
+    status: 'active',
+    answers: question.options.slice(0, 4).map((opt, idx) => ({
+      content: opt.text.trim(),
+      is_correct: Boolean(opt.isCorrect),
+      order: idx + 1,
+    })),
+  });
 
   // Điều hướng quay lại
   const handleBack = () => {
@@ -174,33 +223,48 @@ export default function QuestionCreate() {
     );
   };
 
-  // Lưu câu hỏi
-  const handleSave = () => {
+  // Lưu câu hỏi qua API thật
+  const handleSave = async () => {
     if (!validateQuestion()) return;
+    if (!resolvedSubjectId) {
+      alert('Chưa xác định được môn học để lưu câu hỏi.');
+      return;
+    }
 
     setIsSaving(true);
-    setTimeout(() => {
-      setIsSaving(false);
+    try {
+      await questionService.createQuestion(buildPayload());
       alert('Lưu câu hỏi mới thành công vào Ngân hàng câu hỏi!');
       navigate(-1);
-    }, 400);
+    } catch (error) {
+      alert(getApiErrorMessage(error, 'Không thể lưu câu hỏi mới.'));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  // Lưu & Thêm câu khác
-  const handleSaveAndAddAnother = () => {
+  // Lưu & Thêm câu khác qua API thật
+  const handleSaveAndAddAnother = async () => {
     if (!validateQuestion()) return;
+    if (!resolvedSubjectId) {
+      alert('Chưa xác định được môn học để lưu câu hỏi.');
+      return;
+    }
 
     setIsSaving(true);
-    setTimeout(() => {
-      setIsSaving(false);
+    try {
+      await questionService.createQuestion(buildPayload());
       alert('Đã lưu câu hỏi thành công! Form đã được làm mới để nhập câu tiếp theo.');
-      // Reset nội dung đề bài và đáp án, giữ nguyên cấu hình phân loại
       setQuestion((prev) => ({
         ...INITIAL_CREATE_QUESTION,
         taxonomy: prev.taxonomy,
         settings: prev.settings,
       }));
-    }, 400);
+    } catch (error) {
+      alert(getApiErrorMessage(error, 'Không thể lưu câu hỏi mới.'));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (

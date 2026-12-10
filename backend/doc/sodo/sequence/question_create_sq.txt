@@ -1,0 +1,24 @@
+﻿@startuml
+actor "Giáº£ng viÃªn" as GV
+boundary "QuestionForm.jsx" as View
+control "QuestionController.php" as Ctrl
+control "QuestionService.php" as Svc
+database "DB (questions,\nanswers)" as DB
+
+GV -> View: 1: Nháº­p ná»™i dung cÃ¢u há»i, Ä‘Ã¡p Ã¡n vÃ  báº¥m ThÃªm
+View -> Ctrl: 1.1: POST /api/questions
+
+Ctrl -> Ctrl: 1.1.1: Kiá»ƒm tra tÃ­nh há»£p lá»‡ (Ná»™i dung, pháº£i cÃ³ Ä‘Ã¡p Ã¡n Ä‘Ãºng)
+
+alt Sai dá»¯ liá»‡u
+    Ctrl --> View: 2: Hiá»ƒn thá»‹ thÃ´ng bÃ¡o lá»—i (422)
+else Há»£p lá»‡
+    Ctrl -> Svc: 1.1.2: createQuestion(questionData)
+    
+    Svc -> DB: 1.1.2.1: LÆ°u thÃ´ng tin cÃ¢u há»i vÃ  cÃ¡c Ä‘Ã¡p Ã¡n
+    DB --> Svc: 1.1.2.2: ThÃ nh cÃ´ng (Tráº£ vá» ID cÃ¢u há»i)
+    
+    Svc --> Ctrl: 1.1.2.3: ThÃ´ng bÃ¡o thÃªm thÃ nh cÃ´ng
+    Ctrl --> View: 1.1.2.3.1: Hiá»ƒn thá»‹ thÃ´ng bÃ¡o thÃ nh cÃ´ng
+end
+@enduml
