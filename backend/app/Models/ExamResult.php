@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'exam_session_id',
+    'exam_id',
+    'user_id',
+    'attempt_number',
+    'score',
+    'status',
+    'started_at',
+    'submitted_at',
+    'ip_address',
+    'user_agent',
+    'violation_count',
+])]
+class ExamResult extends Model
+{
+    use HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'attempt_number' => 'integer',
+            'score' => 'decimal:2',
+            'started_at' => 'datetime',
+            'submitted_at' => 'datetime',
+            'violation_count' => 'integer',
+        ];
+    }
+
+    public function session(): BelongsTo
+    {
+        return $this->belongsTo(ExamSession::class, 'exam_session_id');
+    }
+
+    public function exam(): BelongsTo
+    {
+        return $this->belongsTo(Exam::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function resultQuestions(): HasMany
+    {
+        return $this->hasMany(ExamResultQuestion::class)->orderBy('order');
+    }
+
+    public function studentAnswers(): HasMany
+    {
+        return $this->hasMany(StudentAnswer::class);
+    }
+
+    public function violations(): HasMany
+    {
+        return $this->hasMany(ExamViolation::class)->orderBy('occurred_at');
+    }
+}

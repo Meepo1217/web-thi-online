@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import QuestionDetailActionBar from './QuestionDetailActionBar';
 import QuestionStemCard from './QuestionStemCard';
@@ -9,7 +9,12 @@ import QuestionPerformanceCard from './QuestionPerformanceCard';
 import QuestionExamUsageCard from './QuestionExamUsageCard';
 import QuestionDeleteModal from '../question-delete/QuestionDeleteModal';
 import { QUESTION_DETAIL_DATA } from './questionDetailData';
+import { questionService } from '../../../../services/questionService';
+import { getApiErrorMessage } from '../../../../services/apiClient';
 import './question-detail.css';
+
+const DIFF_LABELS = { easy: 'Nhận biết (Dễ)', medium: 'Thông hiểu (TB)', hard: 'Vận dụng cao (Khó)' };
+const LETTERS = ['A', 'B', 'C', 'D'];
 
 /**
  * QuestionDetail - Màn hình 3: Chi tiết câu hỏi
@@ -21,32 +26,79 @@ export default function QuestionDetail() {
   const { questionId } = useParams();
   const navigate = useNavigate();
 
-  // Dữ liệu câu hỏi chi tiết
   const [question, setQuestion] = useState(QUESTION_DETAIL_DATA);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  useEffect(() => {
+    if (!questionId || !/^\d+$/.test(String(questionId))) return;
+    questionService
+      .getQuestionDetail(questionId)
+      .then((res) => {
+        const q = res?.data;
+        if (!q) return;
+        const answers = Array.isArray(q.answers) ? q.answers : [];
+        const totalAttempts = q.student_answers_count ?? 0;
+        const correctAttempts = q.correct_answers_count ?? 0;
+        const correctRate = totalAttempts > 0 ? Math.round((correctAttempts / totalAttempts) * 100) : 0;
+
+        setQuestion((prev) => ({
+          ...prev,
+          id: q.id,
+          code: `Q-${String(q.id).padStart(4, '0')}`,
+          subjectId: q.subject_id,
+          subject: q.subject?.name || prev.subject,
+          chapter: q.chapter?.name || 'Chưa phân chương',
+          bloom: DIFF_LABELS[q.difficulty] || q.difficulty,
+          title: q.content,
+          stem: q.content,
+          content: q.content,
+          options: answers.map((ans, idx) => ({
+            id: ans.id,
+            key: LETTERS[idx] || String(idx + 1),
+            letter: LETTERS[idx] || String(idx + 1),
+            text: ans.content,
+            content: ans.content,
+            isCorrect: Boolean(ans.is_correct),
+          })),
+          steps: q.explanation ? [{ step: 1, title: 'Lời giải chi tiết', content: q.explanation }] : [],
+          stats: {
+            ...prev.stats,
+            correctRate,
+            totalAttempts,
+            examUsageCount: q.exam_questions_count ?? 0,
+          },
+        }));
+      })
+      .catch(() => {});
+  }, [questionId]);
+
   // Xử lý các hành động
   const handleHistoryClick = () => {
-    alert(`Lịch sử cập nhật của câu hỏi ${question.code}:\n• 15/10/2025: Thầy Nam duyệt bài và đồng bộ lên Cloud.\n• 12/10/2025: Biên soạn đề bài và đồ thị hàm số.`);
+    alert(`Lịch sử cập nhật của câu hỏi ${question.code}`);
   };
 
   const handleDeleteClick = () => {
     setIsDeleteModalOpen(true);
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     setIsDeleting(true);
-    setTimeout(() => {
-      setIsDeleting(false);
+    try {
+      await questionService.deleteQuestion(question.id || questionId);
       setIsDeleteModalOpen(false);
-      alert(`Đã xóa vĩnh viễn câu hỏi ${question.code} thành công.`);
-      navigate('/teacher/questions/math/list');
-    }, 600);
+      alert(`Đã xóa câu hỏi ${question.code} thành công.`);
+      navigate(question.subjectId ? `/teacher/questions/${question.subjectId}/list` : '/teacher/questions');
+    } catch (error) {
+      setIsDeleteModalOpen(false);
+      alert(getApiErrorMessage(error, 'Không thể xóa câu hỏi này.'));
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const handleEditClick = () => {
-    navigate(`/teacher/questions/edit/${question.code}`);
+    navigate(`/teacher/questions/edit/${question.id || questionId}`);
   };
 
   const handleViewAllExams = () => {

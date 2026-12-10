@@ -1,0 +1,27 @@
+﻿@startuml
+actor "Giáº£ng viÃªn" as GV
+boundary "QuestionList.jsx" as View
+control "QuestionController.php" as Ctrl
+control "QuestionService.php" as Svc
+database "DB (questions,\nexam_questions)" as DB
+
+GV -> View: 1: Báº¥m icon XÃ³a cÃ¢u há»i vÃ  xÃ¡c nháº­n
+View -> Ctrl: 1.1: DELETE /api/questions/{id}
+
+Ctrl -> Svc: 1.1.1: deleteQuestion(id)
+
+Svc -> DB: 1.1.1.1: Kiá»ƒm tra lá»‹ch sá»­ sá»­ dá»¥ng trong Ä‘á» thi (exam_questions)
+DB --> Svc: 1.1.1.2: Tráº£ vá» sá»‘ lÆ°á»£ng Ä‘á» thi chá»©a cÃ¢u há»i nÃ y
+
+Svc -> Svc: 1.1.1.3: Kiá»ƒm tra rÃ ng buá»™c dá»¯ liá»‡u
+
+alt ÄÃ£ Ä‘Æ°á»£c sá»­ dá»¥ng trong Ä‘á» thi
+    Svc --> Ctrl: 1.1.1.4: BÃ¡o lá»—i xung Ä‘á»™t khÃ³a ngoáº¡i (409)
+    Ctrl --> View: 1.1.1.4.1: Cáº£nh bÃ¡o "KhÃ´ng thá»ƒ xÃ³a do cÃ¢u há»i náº±m trong Ä‘á» thi"
+else ChÆ°a Ä‘Æ°á»£c sá»­ dá»¥ng
+    Svc -> DB: 1.1.1.5: XÃ³a dá»¯ liá»‡u cÃ¢u há»i vÃ  Ä‘Ã¡p Ã¡n
+    DB --> Svc: 1.1.1.6: ThÃ nh cÃ´ng
+    Svc --> Ctrl: 1.1.1.7: ThÃ´ng bÃ¡o xÃ³a thÃ nh cÃ´ng
+    Ctrl --> View: 1.1.1.7.1: Cáº­p nháº­t giao diá»‡n (áº¨n dÃ²ng dá»¯ liá»‡u)
+end
+@enduml

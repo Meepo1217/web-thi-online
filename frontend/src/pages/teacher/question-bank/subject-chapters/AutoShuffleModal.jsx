@@ -11,6 +11,8 @@ import {
   IconPlus,
 } from '../../../../components/ui/icons';
 import DestinationFolderModal from './DestinationFolderModal';
+import { examService } from '../../../../services/examService';
+import { getApiErrorMessage } from '../../../../services/apiClient';
 import './auto-shuffle-modal.css';
 
 /**
@@ -202,8 +204,8 @@ export default function AutoShuffleModal({ isOpen, onClose, chapters = [], subje
     }));
   };
 
-  // Handle Form Submission: Generate Shuffled Exam & Save
-  const handleProceedShuffle = () => {
+  // Handle Form Submission: Generate Shuffled Exam & Save via API
+  const handleProceedShuffle = async () => {
     if (hasAnyOverlimit) {
       alert('Vui lòng điều chỉnh lại số lượng câu hỏi không vượt quá kho câu hỏi có sẵn!');
       return;
@@ -214,68 +216,60 @@ export default function AutoShuffleModal({ isOpen, onClose, chapters = [], subje
       return;
     }
 
-    // Cảnh báo nếu chưa chọn thư mục / chương lưu đề
-    if (!destinationLocation || !destinationLocation.folderTitle) {
-      setLocationError(true);
-      alert('⚠️ Vui lòng chọn vị trí lưu đề thi trong Quản lý đề thi!');
-      return;
-    }
-
     if (totalChapterQuestions === 0) {
       alert('Vui lòng chọn ít nhất 1 câu hỏi từ các chương để tạo đề!');
       return;
     }
 
-    // Auto-create folder in localStorage if needed
+    const numericSubjectId = subject?.subjectId && /^\d+$/.test(String(subject.subjectId))
+      ? Number(subject.subjectId)
+      : null;
+
+    if (!numericSubjectId) {
+      alert('Không xác định được môn học hợp lệ để trộn đề.');
+      return;
+    }
+
+    const selectedEntries = Object.entries(chapterConfigs).filter(
+      ([, cfg]) => cfg.selected && cfg.count > 0
+    );
+
+    const criteria = selectedEntries.map(([chapId, cfg]) => ({
+      chapter_id: /^\d+$/.test(String(chapId)) ? Number(chapId) : null,
+      difficulty: 'easy',
+      quantity: Number(cfg.count),
+      score_per_question: 1.0,
+    }));
+
     try {
-      const storedFolders = JSON.parse(localStorage.getItem('created_exam_folders') || '[]');
-      if (!storedFolders.includes(destinationLocation.folderTitle)) {
-        storedFolders.push(destinationLocation.folderTitle);
-        localStorage.setItem('created_exam_folders', JSON.stringify(storedFolders));
-      }
-    } catch (e) {}
+      const res = await examService.autoGenerateExam({
+        subject_id: numericSubjectId,
+        title: examTitle.trim(),
+        duration: Number(duration) || 45,
+        pass_score: 5.0,
+        shuffle_questions: true,
+        shuffle_answers: true,
+        criteria,
+      });
 
-    const fullDestPath = destinationLocation.chapterTitle
-      ? `${destinationLocation.folderTitle} > ${destinationLocation.chapterTitle}`
-      : destinationLocation.folderTitle;
-
-    // Create 1 single exam entity (Chỉ cần 1 đề thi để lưu)
-    const newExam = {
-      id: `EXAM-${Date.now()}`,
-      code: `#EXAM-MAT-${Math.floor(100 + Math.random() * 900)}`,
-      title: examTitle.trim(),
-      description: `Đề thi xáo trộn tự động gồm ${totalChapterQuestions} câu trắc nghiệm từ ${
-        Object.values(chapterConfigs).filter((c) => c.selected && c.count > 0).length
-      } chuyên đề.`,
-      duration: `${duration} phút`,
-      questionCount: totalChapterQuestions,
-      level: 'VẬN DỤNG',
-      levelType: 'van-dung',
-      tags: ['Đề trộn tự động', subject.title || 'Toán học 12'],
-      author: 'Giảng viên',
-      date: 'Hôm nay',
-      usageCount: 0,
-      folder: destinationLocation.folderTitle,
-      chapter: destinationLocation.chapterTitle || 'Tất cả chương',
-      fullPath: fullDestPath,
-      chapterBreakdown: chapterConfigs,
-      bloomBreakdown: bloomDistribution,
-    };
-
-    // Save to localStorage so Exam Management list can load it
-    try {
-      const storedExams = JSON.parse(localStorage.getItem('created_exams_list') || '[]');
-      storedExams.unshift(newExam);
-      localStorage.setItem('created_exams_list', JSON.stringify(storedExams));
-    } catch (e) {}
-
-    setGeneratedExamData(newExam);
-    setIsSuccess(true);
+      const created = res?.data;
+      setGeneratedExamData({
+        id: created?.id,
+        code: created?.code,
+        title: created?.title || examTitle.trim(),
+        duration: `${created?.duration || duration} phút`,
+        questionCount: created?.total_questions || totalChapterQuestions,
+        fullPath: destinationLocation?.folderTitle || subject?.title || 'Quản lý đề thi',
+      });
+      setIsSuccess(true);
+    } catch (error) {
+      alert(getApiErrorMessage(error, 'Không thể trộn đề tự động. Hãy kiểm tra đủ câu hỏi theo độ khó trong kho.'));
+    }
   };
 
   const handleNavigateToExams = () => {
     onClose();
-    navigate('/teacher/exams/math');
+    navigate(subject?.subjectId ? `/teacher/exams/${subject.subjectId}/list` : '/teacher/exams');
   };
 
   if (!isOpen) return null;

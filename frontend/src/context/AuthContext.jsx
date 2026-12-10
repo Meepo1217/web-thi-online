@@ -1,4 +1,6 @@
 import { createContext, useContext, useState } from 'react';
+import { TOKEN_KEY } from '../services/apiClient';
+import { authService } from '../services/authService';
 
 const AuthContext = createContext(null);
 
@@ -69,9 +71,11 @@ export function AuthProvider({ children }) {
    * Đăng xuất khỏi hệ thống
    */
   const logout = () => {
+    authService.logout().catch(() => {});
     setUser(null);
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(TOKEN_KEY);
     } catch (e) {
       console.error('Lỗi khi xóa phiên đăng nhập:', e);
     }

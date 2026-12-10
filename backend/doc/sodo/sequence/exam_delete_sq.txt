@@ -1,0 +1,27 @@
+﻿@startuml
+actor "Giáº£ng viÃªn" as GV
+boundary "ExamList.jsx" as View
+control "ExamController.php" as Ctrl
+control "ExamService.php" as Svc
+database "DB (exams,\nexam_results)" as DB
+
+GV -> View: 1: Báº¥m icon XÃ³a ká»³ thi vÃ  xÃ¡c nháº­n
+View -> Ctrl: 1.1: DELETE /api/exams/{id}
+
+Ctrl -> Svc: 1.1.1: deleteExam(id)
+
+Svc -> DB: 1.1.1.1: Kiá»ƒm tra lá»‹ch sá»­ ná»™p bÃ i (exam_results)
+DB --> Svc: 1.1.1.2: Tráº£ vá» sá»‘ lÆ°á»£ng bÃ i lÃ m
+
+Svc -> Svc: 1.1.1.3: Kiá»ƒm tra rÃ ng buá»™c dá»¯ liá»‡u
+
+alt ÄÃ£ cÃ³ ngÆ°á»i thi
+    Svc --> Ctrl: 1.1.1.4: BÃ¡o lá»—i xung Ä‘á»™t khÃ³a ngoáº¡i (409)
+    Ctrl --> View: 1.1.1.4.1: Cáº£nh bÃ¡o "KhÃ´ng thá»ƒ xÃ³a do Ä‘Ã£ cÃ³ Ä‘iá»ƒm thi"
+else ChÆ°a cÃ³ ai thi
+    Svc -> DB: 1.1.1.5: XÃ³a dá»¯ liá»‡u ká»³ thi
+    DB --> Svc: 1.1.1.6: ThÃ nh cÃ´ng
+    Svc --> Ctrl: 1.1.1.7: ThÃ´ng bÃ¡o xÃ³a thÃ nh cÃ´ng
+    Ctrl --> View: 1.1.1.7.1: Cáº­p nháº­t giao diá»‡n (áº¨n dÃ²ng dá»¯ liá»‡u)
+end
+@enduml

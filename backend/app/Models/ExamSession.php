@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'exam_id',
+    'created_by',
+    'title',
+    'room',
+    'department',
+    'session_type',
+    'visibility',
+    'access_code',
+    'duration',
+    'is_unlimited_time',
+    'start_time',
+    'end_time',
+    'max_attempts',
+    'shuffle_questions',
+    'shuffle_answers',
+    'full_screen_lock',
+    'block_tab_switch',
+    'max_violations',
+    'auto_submit_on_violation',
+    'score_publish_rule',
+    'allow_review_questions',
+    'allow_review_solutions',
+    'status',
+])]
+class ExamSession extends Model
+{
+    use HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'duration' => 'integer',
+            'is_unlimited_time' => 'boolean',
+            'start_time' => 'datetime',
+            'end_time' => 'datetime',
+            'max_attempts' => 'integer',
+            'shuffle_questions' => 'boolean',
+            'shuffle_answers' => 'boolean',
+            'full_screen_lock' => 'boolean',
+            'block_tab_switch' => 'boolean',
+            'max_violations' => 'integer',
+            'auto_submit_on_violation' => 'boolean',
+            'allow_review_questions' => 'boolean',
+            'allow_review_solutions' => 'boolean',
+        ];
+    }
+
+    public function exam(): BelongsTo
+    {
+        return $this->belongsTo(Exam::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function results(): HasMany
+    {
+        return $this->hasMany(ExamResult::class);
+    }
+}

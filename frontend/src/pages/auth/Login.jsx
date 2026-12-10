@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { authService } from '../../services/authService';
+import { getApiErrorMessage } from '../../services/apiClient';
 import './auth.css';
 
 /**
@@ -35,7 +37,7 @@ export default function Login({ defaultRole = 'student' }) {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!identifier.trim() || !password.trim()) {
@@ -49,22 +51,20 @@ export default function Login({ defaultRole = 'student' }) {
     setIsLoading(true);
     setAlertInfo(null);
 
-    // Xác thực tài khoản
-    setTimeout(() => {
-      setIsLoading(false);
-      let activeRole = role;
-      if (identifier.includes('admin') || role === 'admin') {
-        activeRole = 'admin';
-      }
+    try {
+      const response = await authService.login(identifier.trim(), password);
+      const apiUser = response?.data?.user;
+      const activeRole = apiUser?.role || role;
 
       if (login) {
         login(activeRole, {
-          email: identifier,
-          name: activeRole === 'admin'
-            ? 'Quản trị viên'
-            : activeRole === 'teacher'
-            ? 'ThS. Nguyễn Văn A'
-            : 'Nguyễn Văn An'
+          id: apiUser?.id,
+          email: apiUser?.email || identifier.trim(),
+          name: apiUser?.name,
+          phone: apiUser?.phone,
+          gender: apiUser?.gender,
+          avatar: apiUser?.avatar,
+          mssv: apiUser?.student_code,
         });
       }
 
@@ -87,8 +87,15 @@ export default function Login({ defaultRole = 'student' }) {
         } else {
           navigate('/student');
         }
-      }, 700);
-    }, 500);
+      }, 400);
+    } catch (error) {
+      setAlertInfo({
+        type: 'error',
+        message: getApiErrorMessage(error, 'Email hoặc mật khẩu không chính xác.')
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleGoogleLogin = () => {

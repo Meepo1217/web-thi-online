@@ -1,0 +1,29 @@
+﻿@startuml
+' Khai bÃ¡o cÃ¡c thÃ nh pháº§n Ä‘á»ƒ hiá»ƒn thá»‹ biá»ƒu tÆ°á»£ng chuáº©n BCE
+actor "Giáº£ng viÃªn" as GV
+boundary "StudentList.jsx" as View
+control "StudentController.php" as Ctrl
+control "StudentService.php" as Svc
+database "DB (users,\nexam_results)" as DB
+
+GV -> View: 1: Báº¥m icon XÃ³a vÃ  xÃ¡c nháº­n
+View -> Ctrl: 1.1: DELETE /api/students/{id}
+
+Ctrl -> Svc: 1.1.1: deleteStudent(id)
+
+' Kiá»ƒm tra khÃ³a ngoáº¡i á»Ÿ báº£ng káº¿t quáº£ thi
+Svc -> DB: 1.1.1.1: Kiá»ƒm tra lá»‹ch sá»­ thi (exam_results)
+DB --> Svc: 1.1.1.2: Tráº£ vá» sá»‘ lÆ°á»£ng bÃ i thi
+
+Svc -> Svc: 1.1.1.3: Kiá»ƒm tra rÃ ng buá»™c
+
+alt ÄÃ£ tá»«ng thi (CÃ³ dá»¯ liá»‡u)
+    Svc --> Ctrl: 1.1.1.4: BÃ¡o lá»—i vi pháº¡m khÃ³a ngoáº¡i (409)
+    Ctrl --> View: 1.1.1.4.1: Hiá»ƒn thá»‹ thÃ´ng bÃ¡o khÃ´ng thá»ƒ xÃ³a
+else ChÆ°a tá»«ng thi (Há»£p lá»‡)
+    Svc -> DB: 1.1.1.5: XÃ³a dá»¯ liá»‡u thÃ­ sinh
+    DB --> Svc: 1.1.1.6: ThÃ nh cÃ´ng
+    Svc --> Ctrl: 1.1.1.7: ThÃ´ng bÃ¡o xÃ³a thÃ nh cÃ´ng
+    Ctrl --> View: 1.1.1.7.1: Cáº­p nháº­t giao diá»‡n (áº¨n dÃ²ng dá»¯ liá»‡u)
+end
+@enduml

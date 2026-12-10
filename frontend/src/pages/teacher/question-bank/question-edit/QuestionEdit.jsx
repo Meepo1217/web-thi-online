@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import EditHeaderActionBar from './EditHeaderActionBar';
 import EditFormatSelector from './EditFormatSelector';
@@ -9,7 +9,21 @@ import EditTaxonomySidebar from './EditTaxonomySidebar';
 import EditMetadataSidebar from './EditMetadataSidebar';
 import EditFloatingActionBar from './EditFloatingActionBar';
 import { INITIAL_EDIT_QUESTION } from './questionEditData';
+import { questionService } from '../../../../services/questionService';
+import { getApiErrorMessage } from '../../../../services/apiClient';
 import './question-edit.css';
+
+const DIFF_TO_BLOOM = { easy: 'nhan-biet', medium: 'thong-hieu', hard: 'van-dung-cao' };
+const BLOOM_TO_DIFF = {
+  'nhan-biet': 'easy',
+  'thong-hieu': 'medium',
+  'van-dung': 'hard',
+  'van-dung-cao': 'hard',
+  easy: 'easy',
+  medium: 'medium',
+  hard: 'hard',
+};
+const LETTERS = ['A', 'B', 'C', 'D'];
 
 /**
  * QuestionEdit - Màn hình 4: Chỉnh sửa câu hỏi (EduQuiz Studio)
@@ -26,13 +40,44 @@ export default function QuestionEdit() {
   const { questionId } = useParams();
   const navigate = useNavigate();
 
-  // Khởi tạo state câu hỏi từ initial data
   const [question, setQuestion] = useState({
     ...INITIAL_EDIT_QUESTION,
     code: questionId || INITIAL_EDIT_QUESTION.code,
   });
 
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (!questionId || !/^\d+$/.test(String(questionId))) return;
+    questionService
+      .getQuestionDetail(questionId)
+      .then((res) => {
+        const q = res?.data;
+        if (!q) return;
+        const answers = Array.isArray(q.answers) ? q.answers : [];
+        setQuestion((prev) => ({
+          ...prev,
+          id: q.id,
+          code: `Q-${String(q.id).padStart(4, '0')}`,
+          subjectId: q.subject_id,
+          chapterId: q.chapter_id,
+          stem: q.content,
+          explanation: q.explanation || '',
+          difficulty: q.difficulty,
+          taxonomy: {
+            ...prev.taxonomy,
+            bloom: DIFF_TO_BLOOM[q.difficulty] || 'thong-hieu',
+          },
+          options: answers.slice(0, 4).map((ans, idx) => ({
+            id: ans.id || `opt-${idx}`,
+            letter: LETTERS[idx] || String(idx + 1),
+            text: ans.content,
+            isCorrect: Boolean(ans.is_correct),
+          })),
+        }));
+      })
+      .catch(() => {});
+  }, [questionId]);
 
   // Xử lý đổi định dạng câu hỏi
   const handleSelectFormat = (formatId) => {
@@ -171,18 +216,41 @@ export default function QuestionEdit() {
     alert(`Lịch sử cập nhật #${question.code}:\n• 15/10/2025: Thầy Nam chỉnh sửa đáp án và độ khó Bloom.\n• 12/10/2025: Tạo mới câu hỏi.`);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (question.options.length !== 4) {
+      alert('Câu hỏi trắc nghiệm phải có đúng 4 đáp án (A, B, C, D).');
+      return;
+    }
+    const correctCount = question.options.filter((o) => o.isCorrect).length;
+    if (correctCount !== 1) {
+      alert('Vui lòng chọn đúng 1 đáp án đúng.');
+      return;
+    }
+
     setIsSaving(true);
-    setTimeout(() => {
-      setIsSaving(false);
+    try {
+      await questionService.updateQuestion(question.id || questionId, {
+        content: question.stem.trim(),
+        difficulty: BLOOM_TO_DIFF[question.taxonomy?.bloom] || question.difficulty || 'medium',
+        explanation: question.explanation?.trim() || null,
+        answers: question.options.map((o, idx) => ({
+          content: o.text.trim(),
+          is_correct: Boolean(o.isCorrect),
+          order: idx + 1,
+        })),
+      });
       alert(`Đã lưu thành công các thay đổi cho câu hỏi ${question.code}!`);
-      navigate(`/teacher/questions/detail/${question.code}`);
-    }, 600);
+      navigate(`/teacher/questions/detail/${question.id || questionId}`);
+    } catch (error) {
+      alert(getApiErrorMessage(error, 'Không thể lưu thay đổi câu hỏi.'));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCancel = () => {
     if (window.confirm('Bạn có chắc muốn hủy các thay đổi chưa lưu?')) {
-      navigate(`/teacher/questions/detail/${question.code}`);
+      navigate(`/teacher/questions/detail/${question.id || questionId}`);
     }
   };
 

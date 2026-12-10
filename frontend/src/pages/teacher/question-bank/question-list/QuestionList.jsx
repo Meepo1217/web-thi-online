@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import QuestionListHeader from './QuestionListHeader';
 import QuestionListFilterBar from './QuestionListFilterBar';
 import QuestionBatchToolbar from './QuestionBatchToolbar';
@@ -9,9 +9,49 @@ import QuestionDeleteModal from '../question-delete/QuestionDeleteModal';
 import ImportExamFileModal from '../../exam-management/exam-edit/ImportExamFileModal';
 import {
   SUBJECT_INFO,
-  INITIAL_QUESTIONS,
+  FILTER_OPTIONS,
 } from './questionListData';
+import { questionService } from '../../../../services/questionService';
+import { subjectService } from '../../../../services/subjectService';
+import { getApiErrorMessage } from '../../../../services/apiClient';
 import './question-list.css';
+
+const DIFFICULTY_TO_CARD = {
+  easy: { bloom: 'Nhận biết', bloomType: 'nhan-biet' },
+  medium: { bloom: 'Thông hiểu', bloomType: 'thong-hieu' },
+  hard: { bloom: 'Vận dụng cao', bloomType: 'vd-cao' },
+};
+
+const OPTION_KEYS = ['A', 'B', 'C', 'D'];
+
+function mapApiQuestionToCard(q) {
+  const diff = DIFFICULTY_TO_CARD[q.difficulty] || DIFFICULTY_TO_CARD.medium;
+  const answers = Array.isArray(q.answers)
+    ? [...q.answers].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    : [];
+
+  return {
+    id: q.id,
+    code: `Q-${String(q.id).padStart(4, '0')}`,
+    type: 'mcq',
+    difficulty: q.difficulty,
+    bloom: diff.bloom,
+    bloomType: diff.bloomType,
+    chapter: q.chapter?.name || 'Chưa phân chương',
+    subjectId: q.subject_id,
+    chapterId: q.chapter_id,
+    content: q.content,
+    explanation: q.explanation || '',
+    usageCount: q.exam_questions_count ?? 0,
+    tags: [q.subject?.code, diff.bloom].filter(Boolean),
+    options: answers.map((ans, idx) => ({
+      id: ans.id,
+      key: OPTION_KEYS[idx] || String(idx + 1),
+      text: ans.content,
+      isCorrect: Boolean(ans.is_correct),
+    })),
+  };
+}
 
 /**
  * QuestionList - Màn hình Danh sách câu hỏi theo môn học
@@ -25,47 +65,80 @@ import './question-list.css';
  * - Chi tiết câu hỏi modal & Xóa câu hỏi confirmation modal
  */
 export default function QuestionList() {
-  const { subjectId } = useParams();
+  const { subjectId, chapterId: chapterIdParam } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const chapterId = chapterIdParam || location.state?.chapterId || null;
 
-  // Dữ liệu danh sách câu hỏi
-  const [questions, setQuestions] = useState(INITIAL_QUESTIONS);
+  const [subjectInfo, setSubjectInfo] = useState({
+    ...SUBJECT_INFO,
+    name: location.state?.subjectTitle || SUBJECT_INFO.name,
+  });
+  const [questions, setQuestions] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedIds, setSelectedIds] = useState([]);
 
-  // Danh sách ID các câu hỏi được chọn (mặc định chọn 3 câu đầu như Figma: Card 1, 2, 3)
-  const [selectedIds, setSelectedIds] = useState([
-    'MATH-12-0482',
-    'MATH-12-0391',
-    'MATH-12-0215',
-  ]);
-
-  // Bộ lọc & Tìm kiếm (chỉ giữ lại mức độ theo yêu cầu)
   const [searchTerm, setSearchTerm] = useState('');
   const [filters, setFilters] = useState({
     bloom: 'all',
   });
+  const [activeChips, setActiveChips] = useState([]);
 
-  // Active filter chips (như trong Figma: TOÁN 12, VẬN DỤNG CAO)
-  const [activeChips, setActiveChips] = useState([
-    { id: 'grade', label: 'TOÁN 12', color: 'blue' },
-  ]);
-
-  // Modal xem chi tiết câu hỏi
-  const [viewingQuestion, setViewingQuestion] = useState(null);
-
-  // Modal xác nhận xóa câu hỏi
   const [deleteModalState, setDeleteModalState] = useState({
     isOpen: false,
-    target: null, // null nếu xóa hàng loạt
+    target: null,
     count: 1,
   });
 
-  // Modal đẩy file lên (Import File)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [alertInfo, setAlertInfo] = useState(null);
 
-  // Phân trang
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const fetchQuestions = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const params = { per_page: 100 };
+      if (subjectId && /^\d+$/.test(String(subjectId))) {
+        params.subject_id = Number(subjectId);
+      }
+      if (chapterId && /^\d+$/.test(String(chapterId))) {
+        params.chapter_id = Number(chapterId);
+      }
+      const res = await questionService.getQuestions(params);
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      setQuestions(rows.map(mapApiQuestionToCard));
+
+      if (subjectId && /^\d+$/.test(String(subjectId))) {
+        subjectService
+          .getSubjectDetail(subjectId)
+          .then((subRes) => {
+            if (subRes?.data) {
+              setSubjectInfo((prev) => ({
+                ...prev,
+                name: subRes.data.name,
+                code: subRes.data.code,
+                description: subRes.data.description || prev.description,
+                totalQuestions: subRes.data.questions_count ?? rows.length,
+              }));
+            }
+          })
+          .catch(() => {});
+      }
+    } catch (error) {
+      setAlertInfo({
+        type: 'error',
+        message: getApiErrorMessage(error, 'Không thể tải danh sách câu hỏi.'),
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [subjectId, chapterId]);
+
+  useEffect(() => {
+    fetchQuestions();
+  }, [fetchQuestions]);
 
   // Toggle chọn 1 câu hỏi
   const handleToggleSelect = (questionId) => {
@@ -138,28 +211,37 @@ export default function QuestionList() {
     });
   };
 
-  // Xác nhận xóa
-  const handleConfirmDelete = () => {
-    if (deleteModalState.target) {
-      // Xóa 1 câu hỏi
-      const targetId = deleteModalState.target.id;
-      setQuestions((prev) => prev.filter((q) => q.id !== targetId));
-      setSelectedIds((prev) => prev.filter((id) => id !== targetId));
-    } else {
-      // Xóa hàng loạt
-      setQuestions((prev) => prev.filter((q) => !selectedIds.includes(q.id)));
-      setSelectedIds([]);
+  // Xác nhận xóa trên API thật
+  const handleConfirmDelete = async () => {
+    try {
+      if (deleteModalState.target) {
+        const targetId = deleteModalState.target.id;
+        await questionService.deleteQuestion(targetId);
+        setQuestions((prev) => prev.filter((q) => q.id !== targetId));
+        setSelectedIds((prev) => prev.filter((id) => id !== targetId));
+        showAlert('success', 'Đã xóa câu hỏi thành công.');
+      } else {
+        const res = await questionService.batchDeleteQuestions(selectedIds);
+        setQuestions((prev) => prev.filter((q) => !selectedIds.includes(q.id)));
+        setSelectedIds([]);
+        showAlert('success', res?.message || 'Đã xóa hàng loạt câu hỏi thành công.');
+      }
+    } catch (error) {
+      showAlert('error', getApiErrorMessage(error, 'Không thể xóa câu hỏi.'));
+    } finally {
+      setDeleteModalState({ isOpen: false, target: null, count: 1 });
     }
-    setDeleteModalState({ isOpen: false, target: null, count: 1 });
   };
 
   // Action handlers
   const handleAddQuestion = () => {
-    navigate(subjectId ? `/teacher/questions/${subjectId}/create` : '/teacher/questions/create');
+    navigate(subjectId ? `/teacher/questions/${subjectId}/create` : '/teacher/questions/create', {
+      state: { chapterId },
+    });
   };
 
   const handleAutoShuffle = () => {
-    alert('Hệ thống đang mở trình khởi tạo đề thi tự động từ ngân hàng câu hỏi...');
+    navigate(subjectId ? `/teacher/questions/${subjectId}` : '/teacher/questions');
   };
 
   const handleExport = () => {
@@ -230,7 +312,7 @@ export default function QuestionList() {
     <div className="ql-page-container">
       {/* 1. Thanh tiêu đề & Điều hướng & 4 Nút hành động */}
       <QuestionListHeader
-        subject={SUBJECT_INFO}
+        subject={subjectInfo}
         onAddQuestion={handleAddQuestion}
         onAutoShuffle={handleAutoShuffle}
         onExport={handleExport}

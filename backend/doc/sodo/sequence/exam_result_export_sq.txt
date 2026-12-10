@@ -1,0 +1,25 @@
+﻿@startuml
+actor "Giáº£ng viÃªn" as GV
+boundary "ResultList.jsx" as View
+control "ResultController.php" as Ctrl
+control "ResultService.php" as Svc
+database "DB (exam_results)" as DB
+
+GV -> View: 1: Báº¥m nÃºt Xuáº¥t Excel
+View -> Ctrl: 1.1: GET /api/results/export?exam_id={id}
+
+Ctrl -> Svc: 1.1.1: exportExcel(exam_id)
+
+Svc -> DB: 1.1.1.1: Láº¥y toÃ n bá»™ dá»¯ liá»‡u Ä‘iá»ƒm cá»§a ká»³ thi
+DB --> Svc: 1.1.1.2: Tráº£ vá» danh sÃ¡ch Ä‘iá»ƒm
+
+Svc -> Svc: 1.1.1.3: Táº¡o file Ä‘á»‹nh dáº¡ng Excel (.xlsx)
+
+alt ThÃ nh cÃ´ng
+    Svc --> Ctrl: 1.1.1.4: Tráº£ vá» file Excel / ÄÆ°á»ng dáº«n táº£i file
+    Ctrl --> View: 1.1.1.4.1: 200 OK (TrÃ¬nh duyá»‡t táº£i file xuá»‘ng mÃ¡y)
+else Lá»—i há»‡ thá»‘ng
+    Svc --> Ctrl: 1.1.1.5: BÃ¡o lá»—i khÃ´ng thá»ƒ táº¡o file
+    Ctrl --> View: 1.1.1.5.1: 500 Internal Error (Hiá»ƒn thá»‹ "Lá»—i xuáº¥t file")
+end
+@enduml

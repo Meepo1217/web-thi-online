@@ -180,13 +180,13 @@ const INITIAL_SESSIONS = [
  * Kế thừa 100% bố cục, cấu trúc, tìm kiếm & bộ lọc từ trang StudentDashboardPage (Cổng sinh viên)
  */
 export default function TeacherSessions() {
-  // Quản lý danh sách ca thi (lưu localStorage)
+  // Quản lý danh sách ca thi (không dùng dữ liệu mẫu cứng)
   const [sessions, setSessions] = useState(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
-      return stored ? JSON.parse(stored) : INITIAL_SESSIONS;
+      return stored ? JSON.parse(stored) : [];
     } catch {
-      return INITIAL_SESSIONS;
+      return [];
     }
   });
 

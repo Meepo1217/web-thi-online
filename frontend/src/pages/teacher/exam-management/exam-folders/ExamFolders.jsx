@@ -1,8 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   IconArrowRight,
-  IconTrash,
   IconPlus,
 } from '../../../../components/ui/icons';
 import QuestionBankKpiCards from '../../question-bank/subject-folders/QuestionBankKpiCards';
@@ -14,53 +13,29 @@ import CreateFolderModal from '../../question-bank/subject-folders/CreateFolderM
 import DeleteFolderModal from '../../question-bank/subject-folders/DeleteFolderModal';
 import {
   EXAM_METRICS,
-  EXAM_FOLDERS_DATA,
   RECENT_EXAMS_FOLDERS,
   EXAM_CONTRIBUTION_ANALYTICS,
 } from './examFoldersData';
+import {
+  subjectService,
+  mapSubjectToFolderCard,
+} from '../../../../services/subjectService';
+import { getApiErrorMessage } from '../../../../services/apiClient';
 import '../../question-bank/subject-folders/question-bank.css';
 
 /**
  * ExamFolders - Màn hình Thư mục môn học của Quản lý đề thi (Level 1)
- * Kế thừa toàn bộ giao diện và kiến trúc của Ngân hàng câu hỏi
  * Route: /teacher/exams
  */
 export default function ExamFolders() {
   const navigate = useNavigate();
-  const [folders, setFolders] = useState(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem('created_exam_folders') || '[]');
-      if (Array.isArray(stored) && stored.length > 0) {
-        const extraFolders = stored.map((name, i) => ({
-          id: `folder-custom-${i}`,
-          code: name.toUpperCase(),
-          grade: 'Tự động tạo',
-          title: name,
-          description: 'Thư mục đề thi tự động tạo từ tính năng trộn đề',
-          totalQuestions: '40',
-          totalExams: '4',
-          authorInitial: 'T',
-          authorBg: '#0051D5',
-          authorName: 'Giảng viên',
-          accentColor: '#0051D5',
-          badgeBg: '#E5EEFF',
-          badgeColor: '#0051D5',
-          iconBg: '#E5EEFF',
-          iconColor: '#0051D5',
-        }));
-        const existingTitles = EXAM_FOLDERS_DATA.map((f) => f.title.toLowerCase());
-        const filteredExtra = extraFolders.filter(
-          (f) => !existingTitles.includes(f.title.toLowerCase())
-        );
-        return [...filteredExtra, ...EXAM_FOLDERS_DATA];
-      }
-    } catch (e) {}
-    return EXAM_FOLDERS_DATA;
-  });
+  const [folders, setFolders] = useState([]);
   const [metrics, setMetrics] = useState(EXAM_METRICS);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOrder, setSortOrder] = useState('newest');
   const [viewMode, setViewMode] = useState('grid');
+  const [isLoading, setIsLoading] = useState(true);
+  const [feedback, setFeedback] = useState(null);
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -68,6 +43,46 @@ export default function ExamFolders() {
     isOpen: false,
     folder: null,
   });
+
+  const syncMetrics = useCallback((mappedFolders) => {
+    const totalExams = mappedFolders.reduce((sum, item) => sum + (item.examsCount || 0), 0);
+    setMetrics((prev) => ({
+      ...prev,
+      totalFolders: {
+        ...prev.totalFolders,
+        value: String(mappedFolders.length),
+        subtext: `${mappedFolders.length} môn trên hệ thống`,
+      },
+      totalQuestions: {
+        ...prev.totalQuestions,
+        value: totalExams.toLocaleString('vi-VN'),
+        subtext: 'Đồng bộ từ Supabase',
+      },
+    }));
+  }, []);
+
+  const fetchSubjects = useCallback(async () => {
+    setIsLoading(true);
+    setFeedback(null);
+    try {
+      const response = await subjectService.getSubjects();
+      const rows = Array.isArray(response?.data) ? response.data : [];
+      const mapped = rows.map((item, idx) => mapSubjectToFolderCard(item, idx, 'exam'));
+      setFolders(mapped);
+      syncMetrics(mapped);
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        message: getApiErrorMessage(error, 'Không thể tải danh sách môn học. Vui lòng đăng nhập lại.'),
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [syncMetrics]);
+
+  useEffect(() => {
+    fetchSubjects();
+  }, [fetchSubjects]);
 
   // Chuyển sang Level 2: Danh sách chương của môn học
   const handleOpenFolder = (folderId) => {
@@ -82,41 +97,58 @@ export default function ExamFolders() {
     });
   };
 
-  // Xác nhận xóa thư mục
-  const handleConfirmDelete = (folderToDelete) => {
+  // Xác nhận xóa thư mục trên API
+  const handleConfirmDelete = async (folderToDelete) => {
     if (!folderToDelete?.id) return;
-    setFolders((prev) => prev.filter((f) => f.id !== folderToDelete.id));
-    setMetrics((prev) => ({
-      ...prev,
-      totalFolders: {
-        ...prev.totalFolders,
-        value: String(Math.max(0, folders.length - 1)),
-      },
-    }));
-    setDeleteModalState({ isOpen: false, folder: null });
+    setFeedback(null);
+    try {
+      await subjectService.deleteSubject(folderToDelete.id);
+      const nextFolders = folders.filter((f) => f.id !== folderToDelete.id);
+      setFolders(nextFolders);
+      syncMetrics(nextFolders);
+      setDeleteModalState({ isOpen: false, folder: null });
+      setFeedback({
+        type: 'success',
+        message: `Đã xóa môn học "${folderToDelete.title}" thành công.`,
+      });
+    } catch (error) {
+      setDeleteModalState({ isOpen: false, folder: null });
+      setFeedback({
+        type: 'error',
+        message: getApiErrorMessage(error, 'Không thể xóa môn học.'),
+      });
+    }
   };
 
-  // Tạo thư mục mới
-  const handleSubmitCreateFolder = (newFolder) => {
-    const formatted = {
-      ...newFolder,
-      totalQuestions: '0',
-      totalExams: '0',
-    };
-    setFolders((prev) => [formatted, ...prev]);
-    setMetrics((prev) => ({
-      ...prev,
-      totalFolders: {
-        ...prev.totalFolders,
-        value: String(folders.length + 1),
-      },
-    }));
-    setIsCreateModalOpen(false);
+  // Tạo môn học mới trên API
+  const handleSubmitCreateFolder = async (newFolder) => {
+    setFeedback(null);
+    try {
+      const response = await subjectService.createSubject({
+        code: newFolder.code,
+        name: newFolder.title,
+        description: newFolder.description || null,
+      });
+      const created = mapSubjectToFolderCard(response.data, folders.length, 'exam');
+      const nextFolders = [created, ...folders];
+      setFolders(nextFolders);
+      syncMetrics(nextFolders);
+      setIsCreateModalOpen(false);
+      setFeedback({
+        type: 'success',
+        message: `Đã tạo môn học "${created.title}" (${created.code}) thành công.`,
+      });
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        message: getApiErrorMessage(error, 'Không thể tạo môn học mới.'),
+      });
+    }
   };
 
-  // Lọc thư mục theo từ khóa
+  // Lọc & sắp xếp thư mục
   const filteredFolders = useMemo(() => {
-    return folders.filter((folder) => {
+    const list = folders.filter((folder) => {
       if (!searchTerm) return true;
       const lower = searchTerm.toLowerCase();
       return (
@@ -125,7 +157,9 @@ export default function ExamFolders() {
         folder.description.toLowerCase().includes(lower)
       );
     });
-  }, [folders, searchTerm]);
+
+    return sortOrder === 'oldest' ? [...list].reverse() : list;
+  }, [folders, searchTerm, sortOrder]);
 
   return (
     <div className="qb-folders-page">
@@ -161,6 +195,23 @@ export default function ExamFolders() {
         </div>
       </div>
 
+      {feedback && (
+        <div
+          style={{
+            padding: '12px 16px',
+            borderRadius: '10px',
+            marginBottom: '16px',
+            fontSize: '14px',
+            fontWeight: 500,
+            backgroundColor: feedback.type === 'error' ? '#FEF2F2' : '#ECFDF5',
+            color: feedback.type === 'error' ? '#B91C1C' : '#047857',
+            border: `1px solid ${feedback.type === 'error' ? '#FECACA' : '#A7F3D0'}`,
+          }}
+        >
+          {feedback.message}
+        </div>
+      )}
+
       {/* 2. Key Metrics / Pulse */}
       <QuestionBankKpiCards metrics={metrics} />
 
@@ -175,44 +226,55 @@ export default function ExamFolders() {
       />
 
       {/* 4. Folders Grid */}
-      <div className="qb-folders-grid">
-        {filteredFolders.map((folder) => (
-          <SubjectFolderCard
-            key={folder.id}
-            folder={{
-              ...folder,
-              totalQuestions: folder.totalExams || folder.totalQuestions,
-            }}
-            metricsLabel="Tổng số đề thi"
-            unitLabel="đề thi"
-            openLinkLabel="Xem đề thi"
-            onOpenFolder={handleOpenFolder}
-            onDeleteFolder={handleOpenDeleteModal}
-          />
-        ))}
-      </div>
+      {isLoading ? (
+        <div style={{ padding: '32px', textAlign: 'center', color: '#64748B' }}>
+          Đang tải danh sách môn học từ máy chủ...
+        </div>
+      ) : filteredFolders.length === 0 ? (
+        <div style={{ padding: '32px', textAlign: 'center', color: '#64748B' }}>
+          Chưa có môn học nào. Hãy nhấn &ldquo;Tạo thư mục mới&rdquo; để thêm môn học đầu tiên.
+        </div>
+      ) : (
+        <div className="qb-folders-grid">
+          {filteredFolders.map((folder) => (
+            <SubjectFolderCard
+              key={folder.id}
+              folder={folder}
+              onOpenFolder={handleOpenFolder}
+              onDeleteFolder={handleOpenDeleteModal}
+            />
+          ))}
+        </div>
+      )}
 
-      {/* 5. Bottom Widgets */}
+      {/* 5. Bottom Analytics */}
       <div className="qb-bottom-split-row">
         <RecentFoldersWidget
-          recentFolders={RECENT_EXAMS_FOLDERS}
+          recentFolders={folders.slice(0, 3).map((f) => ({
+            id: f.id,
+            title: `${f.code} • ${f.title}`,
+            desc: `${f.chaptersCount ?? 0} chương • ${f.totalQuestions}`,
+            time: f.createdAt ? new Date(f.createdAt).toLocaleDateString('vi-VN') : 'Mới nhất',
+            iconColor: f.accentColor,
+          }))}
           onOpenFolder={handleOpenFolder}
-          onViewAllHistory={() => alert('Xem toàn bộ lịch sử biên soạn đề')}
+          onViewAllHistory={() => fetchSubjects()}
         />
 
         <ContributionChartWidget
           analytics={EXAM_CONTRIBUTION_ANALYTICS}
-          onOpenKpiDetail={() => alert('Xem chi tiết chỉ số khởi tạo đề thi')}
+          onOpenKpiDetail={() => alert('Xem chi tiết thống kê soạn đề thi')}
         />
       </div>
 
-      {/* 6. Modals */}
+      {/* 6. Modal Tạo thư mục */}
       <CreateFolderModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         onSubmit={handleSubmitCreateFolder}
       />
 
+      {/* 7. Modal Xóa thư mục */}
       <DeleteFolderModal
         isOpen={deleteModalState.isOpen}
         folder={deleteModalState.folder}

@@ -4,6 +4,8 @@ import {
   IconKey,
   IconEye,
 } from '../../../components/ui/icons';
+import { profileService } from '../../../services/profileService';
+import { getApiErrorMessage } from '../../../services/apiClient';
 
 /**
  * TabSecurity - Đổi mật khẩu tài khoản giảng viên
@@ -37,8 +39,8 @@ export default function TabSecurity({
 
   const strength = calculateStrength(newPassword);
 
-  // Xử lý nộp form đổi mật khẩu
-  const handlePasswordSubmit = (e) => {
+  // Xử lý nộp form đổi mật khẩu qua API
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     if (!currentPassword) {
       if (onShowAlert) onShowAlert('error', 'Vui lòng nhập mật khẩu hiện tại.');
@@ -53,12 +55,22 @@ export default function TabSecurity({
       return;
     }
 
-    // Giả lập đổi thành công
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    if (onShowAlert) {
-      onShowAlert('success', 'Đã đổi mật khẩu tài khoản thành công! Vui lòng ghi nhớ mật khẩu mới.');
+    try {
+      const res = await profileService.changePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+        new_password_confirmation: confirmPassword,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      if (onShowAlert) {
+        onShowAlert('success', res?.message || 'Đã đổi mật khẩu tài khoản thành công!');
+      }
+    } catch (error) {
+      if (onShowAlert) {
+        onShowAlert('error', getApiErrorMessage(error, 'Đổi mật khẩu thất bại.'));
+      }
     }
   };
 

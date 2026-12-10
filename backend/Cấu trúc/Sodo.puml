@@ -1,0 +1,140 @@
+@startuml
+top to bottom direction
+skinparam linetype ortho
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam defaultFontColor #000000
+skinparam roundcorner 4
+skinparam nodesep 50
+skinparam ranksep 55
+
+skinparam package {
+    BackgroundColor #FFFFFF
+    BorderColor #000000
+    BorderThickness 1.5
+    FontColor #000000
+    FontStyle bold
+}
+
+skinparam folder {
+    BackgroundColor #FFFFFF
+    BorderColor #000000
+    BorderThickness 1.2
+    FontColor #000000
+}
+
+skinparam database {
+    BackgroundColor #FFFFFF
+    BorderColor #000000
+    BorderThickness 1.5
+    FontColor #000000
+}
+
+skinparam arrow {
+    Color #000000
+    FontColor #000000
+    Thickness 1.2
+}
+
+skinparam legend {
+    BackgroundColor #FFFFFF
+    BorderColor #000000
+    BorderThickness 1.2
+    FontColor #000000
+}
+
+' 1. FRONTEND (Sắp xếp 2 tầng để đường nối không cắt chéo nhau)
+package "frontend/src/" as FE {
+    folder "components/\n(Khối UI con)" as components
+    folder "pages/\n(Màn hình chính)" as pages
+    folder "context/\n(Auth & Token)" as context
+
+    folder "services/\n(Axios API)" as fe_services
+    folder "utils/\n(Tiện ích & Tải file)" as utils
+
+    ' Cố định vị trí ngang: components - pages - context ở trên; services - utils ở dưới
+    components -[hidden]right-> pages
+    pages -[hidden]right-> context
+    fe_services -[hidden]right-> utils
+
+    components <--> pages : Props / Event
+    pages <--> context : User / Token
+    pages <--> fe_services : Gọi API
+    pages --> utils : Tải file
+}
+
+' 2. BACKEND (Chia 3 cột dọc song song: Cổng vào | Nghiệp vụ | Cổng ra)
+package "backend/" as BE {
+
+    package "1. Cổng vào (Kiểm tra)" as Gate {
+        folder "routes/\n(/api/v1/...)" as routes
+        folder "app/Http/Middleware/\n(Token & Role)" as middleware
+        folder "app/Http/Requests/\n(Validate)" as requests
+
+        routes --> middleware
+        middleware --> requests
+    }
+
+    package "2. Điều hướng, Nghiệp vụ & Dữ liệu" as Core {
+        folder "app/Http/Controllers/\n(Điều hướng)" as controllers
+        folder "app/Policies/\n(Quyền bản ghi)" as policies
+        folder "app/Services/\n(Logic nghiệp vụ)" as be_services
+        folder "app/Enums/\n(Hằng số)" as enums
+        folder "app/Services/Excel/\n(Đọc/Ghi .xlsx)" as excel_services
+        folder "app/Models/\n(Eloquent ORM)" as models
+
+        controllers -[hidden]right-> policies
+        be_services -[hidden]right-> enums
+
+        controllers <--> policies : Check quyền
+        controllers --> be_services : Xử lý chính
+        controllers --> excel_services : Xử lý Excel
+        be_services --> enums : Dùng hằng
+        be_services <--> models : Đọc / Ghi
+        excel_services <--> models : Đọc / Ghi lô
+    }
+
+    package "3. Cổng ra & Bắt lỗi" as Out {
+        folder "app/Http/Resources/\n(Lọc trường JSON)" as resources
+        folder "app/Traits/\n(Khuôn JSON chuẩn)" as traits
+        folder "bootstrap/\n(Bắt lỗi -> JSON)" as bootstrap
+
+        resources --> traits
+        traits -[hidden]down-> bootstrap
+    }
+
+    ' Cố định 3 cụm nằm thẳng hàng ngang: Gate (Trái) - Core (Giữa) - Out (Phải)
+    Gate -[hidden]right-> Core
+    Core -[hidden]right-> Out
+}
+
+' 3. DATABASE (Nằm dưới cùng)
+database "Supabase\nPostgreSQL" as DB
+
+' --- LUỒNG ĐI VÀO (Cột trái đi thẳng xuống) ---
+fe_services ==> routes : 1. Request\n(JSON / .xlsx)
+requests ==> controllers : 2. Dữ liệu sạch
+
+' --- LUỒNG TRẢ VỀ (Cột phải đi thẳng lên) ---
+controllers ==> resources : 3. Kết quả thô
+traits ==> fe_services : 4. JSON thành công
+excel_services ..> utils : Stream .xlsx
+
+' --- LUỒNG BÁO LỖI (Nét đứt) ---
+Gate ..> bootstrap : Lỗi 401/403/422
+Core ..> bootstrap : Lỗi quyền/500
+bootstrap ..> fe_services : JSON lỗi chuẩn
+
+' --- KẾT NỐI DATABASE ---
+models <==> DB : SQL Query
+
+' --- CHÚ THÍCH ĐƯỜNG NỐI ---
+legend bottom left
+  <b>CHÚ THÍCH CÁC ĐƯỜNG NỐI:</b>
+  <b>━━▶  Nét liền đậm:</b> Luồng dữ liệu chính xuyên tầng (Gửi Request, trả JSON thành công, truy vấn Database)
+  <b>──▶  Nét liền mảnh:</b> Tương tác nội bộ giữa các thư mục trong cùng Frontend hoặc Backend
+  <b>┄┄▶  Nét đứt:</b> Luồng ngoại lệ & phụ trợ (Bắt lỗi tập trung 401/403/422/500 và xuất file .xlsx)
+endlegend
+@enduml
