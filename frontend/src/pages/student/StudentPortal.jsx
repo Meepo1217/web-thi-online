@@ -33,18 +33,7 @@ export default function StudentPortal() {
   }
 
   const handleSelectExam = (exam) => {
-    setSelectedExam({
-      room: exam.room,
-      roomCode: exam.id,
-      shift: exam.statusTime,
-      title: `${exam.title} - ${exam.department}`,
-      status: 'Đang mở',
-      date: exam.date,
-      duration: exam.duration,
-      questions: exam.questions,
-      timeWindow: `${exam.statusTime} - Hôm nay`,
-      school: exam.school
-    })
+    setSelectedExam(exam)
     setCurrentPage('prep')
   }
 

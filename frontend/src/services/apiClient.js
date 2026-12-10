@@ -66,6 +66,8 @@ function extractErrorMessage(data, status) {
   return `Yêu cầu thất bại (HTTP ${status || 'Network Error'}).`;
 }
 
+const inFlightGetRequests = new Map();
+
 /**
  * Gửi HTTP request tới Laravel API và tự động đính kèm Bearer Token nếu có.
  */
@@ -73,46 +75,66 @@ async function request(path, { method = 'GET', body, headers = {}, token } = {})
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   const url = `${API_BASE_URL}${cleanPath}`;
   const activeToken = token ?? getStoredToken();
+  const normalizedMethod = String(method || 'GET').toUpperCase();
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+  const dedupeKey =
+    normalizedMethod === 'GET' && body === undefined ? `${url}::${activeToken || ''}` : null;
 
-  const requestHeaders = {
-    Accept: 'application/json',
-    ...headers,
+  if (dedupeKey && inFlightGetRequests.has(dedupeKey)) {
+    return inFlightGetRequests.get(dedupeKey);
+  }
+
+  const execute = async () => {
+    const requestHeaders = {
+      Accept: 'application/json',
+      ...headers,
+    };
+
+    if (body !== undefined && !isFormData) {
+      requestHeaders['Content-Type'] = 'application/json';
+    }
+
+    if (activeToken) {
+      requestHeaders.Authorization = `Bearer ${activeToken}`;
+    }
+
+    let response;
+    try {
+      response = await fetch(url, {
+        method: normalizedMethod,
+        headers: requestHeaders,
+        body: body !== undefined ? (isFormData ? body : JSON.stringify(body)) : undefined,
+      });
+    } catch {
+      throw new ApiError(
+        'Không thể kết nối tới máy chủ Backend. Hãy kiểm tra xem server Laravel đã chạy chưa.',
+        { status: 0 }
+      );
+    }
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      throw new ApiError(extractErrorMessage(data, response.status), {
+        status: response.status,
+        errors: data?.errors || null,
+        data,
+      });
+    }
+
+    return data;
   };
 
-  if (body !== undefined && !isFormData) {
-    requestHeaders['Content-Type'] = 'application/json';
+  if (!dedupeKey) {
+    return execute();
   }
 
-  if (activeToken) {
-    requestHeaders.Authorization = `Bearer ${activeToken}`;
-  }
+  const inFlightPromise = execute().finally(() => {
+    inFlightGetRequests.delete(dedupeKey);
+  });
+  inFlightGetRequests.set(dedupeKey, inFlightPromise);
 
-  let response;
-  try {
-    response = await fetch(url, {
-      method,
-      headers: requestHeaders,
-      body: body !== undefined ? (isFormData ? body : JSON.stringify(body)) : undefined,
-    });
-  } catch {
-    throw new ApiError(
-      'Không thể kết nối tới máy chủ Backend. Hãy kiểm tra xem server Laravel đã chạy chưa.',
-      { status: 0 }
-    );
-  }
-
-  const data = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new ApiError(extractErrorMessage(data, response.status), {
-      status: response.status,
-      errors: data?.errors || null,
-      data,
-    });
-  }
-
-  return data;
+  return inFlightPromise;
 }
 
 export const apiClient = {
@@ -170,6 +192,23 @@ export const studentProfileApi = {
     formData.append('avatar', file);
     return apiClient.post('/student/profile/avatar', formData);
   },
+};
+
+export const studentExamApi = {
+  list: ({ search, filter, availability, page, perPage } = {}) => {
+    const params = new URLSearchParams();
+
+    if (search && search.trim() !== '') params.set('search', search.trim());
+    if (filter && filter !== 'all') params.set('filter', filter);
+    if (availability && availability !== 'all') params.set('availability', availability);
+    if (page) params.set('page', String(page));
+    if (perPage) params.set('per_page', String(perPage));
+
+    const queryString = params.toString();
+    return apiClient.get(`/student/exams${queryString ? `?${queryString}` : ''}`);
+  },
+
+  show: (examId) => apiClient.get(`/student/exams/${examId}`),
 };
 
 export default apiClient;

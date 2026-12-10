@@ -75,24 +75,30 @@ export function AuthProvider({ children }) {
     }
 
     let isCancelled = false;
+    const syncTimer = window.setTimeout(() => {
+      if (isCancelled) {
+        return;
+      }
 
-    studentAuthApi
-      .me()
-      .then((res) => {
-        if (isCancelled || !res?.data?.user) {
-          return;
-        }
-        const syncedUser = normalizeStudentUser(res.data.user);
-        persistSession(syncedUser, initialToken);
-      })
-      .catch((err) => {
-        if (!isCancelled && (err?.status === 401 || err?.status === 403)) {
-          persistSession(null, null);
-        }
-      });
+      studentAuthApi
+        .me()
+        .then((res) => {
+          if (isCancelled || !res?.data?.user) {
+            return;
+          }
+          const syncedUser = normalizeStudentUser(res.data.user);
+          persistSession(syncedUser, initialToken);
+        })
+        .catch((err) => {
+          if (!isCancelled && (err?.status === 401 || err?.status === 403)) {
+            persistSession(null, null);
+          }
+        });
+    }, 250);
 
     return () => {
       isCancelled = true;
+      window.clearTimeout(syncTimer);
     };
   }, []);
 

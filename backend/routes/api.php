@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\StudentAuthController;
+use App\Http\Controllers\Api\StudentExamController;
 use App\Http\Controllers\Api\StudentProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -35,4 +36,14 @@ Route::middleware(['auth:sanctum', 'student'])
         Route::put('/', [StudentProfileController::class, 'update'])->name('update');
         Route::put('/password', [StudentProfileController::class, 'updatePassword'])->name('password');
         Route::post('/avatar', [StudentProfileController::class, 'updateAvatar'])->name('avatar');
+    });
+
+Route::middleware(['auth:sanctum', 'student'])
+    ->prefix('student/exams')
+    ->name('student.exams.')
+    ->group(function (): void {
+        Route::get('/', [StudentExamController::class, 'index'])->name('index');
+        Route::get('/{exam}', [StudentExamController::class, 'show'])
+            ->whereNumber('exam')
+            ->name('show');
     });
