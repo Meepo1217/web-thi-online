@@ -83,9 +83,6 @@ export default function Header({ onLogoClick, onProfileClick, user: propUser }) 
             <span className="user-meta-name">{currentUser.name}</span>
             <span className="user-meta-role">{roleLabel}</span>
           </div>
-          <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="#45464D">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M1 1l4 4 4-4" />
-          </svg>
         </div>
 
         {/* Nút Đăng xuất */}

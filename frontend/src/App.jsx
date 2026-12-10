@@ -23,6 +23,8 @@ import {
 } from './pages/teacher/exam-management';
 import StudentManagement from './pages/teacher/student-management';
 import TeacherSettings from './pages/teacher/settings';
+import { TeacherSessions, TeacherCreateSessionPage } from './pages/teacher/session-management';
+import { TeacherResults } from './pages/teacher/results-management';
 import TeacherDashboard from './pages/teacher/TeacherDashboard';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
@@ -49,7 +51,6 @@ import AdminUserCreate from './pages/admin/AdminUserCreate';
 function ConnectionTest() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-
   useEffect(() => {
     axios
       .get('http://localhost:8000/api/test-connection')
@@ -63,7 +64,6 @@ function ConnectionTest() {
         );
       });
   }, []);
-
   return (
     <div style={{ padding: '32px', fontFamily: "'Inter', sans-serif" }}>
       <h2>Kiểm tra kết nối Frontend (React) và Backend (Laravel)</h2>
@@ -89,32 +89,6 @@ function ConnectionTest() {
       )}
 
       <div style={{ marginTop: '24px', display: 'flex', gap: '16px' }}>
-        <Link
-          to="/student"
-          style={{
-            padding: '8px 16px',
-            background: '#059669',
-            color: '#FFFFFF',
-            textDecoration: 'none',
-            borderRadius: '6px',
-            fontWeight: 600,
-          }}
-        >
-          👨‍🎓 Cổng Sinh viên &rarr;
-        </Link>
-        <Link
-          to="/teacher/dashboard"
-          style={{
-            padding: '8px 16px',
-            background: '#0051D5',
-            color: '#FFFFFF',
-            textDecoration: 'none',
-            borderRadius: '6px',
-            fontWeight: 600,
-          }}
-        >
-          👨‍🏫 Cổng Giảng viên &rarr;
-        </Link>
         <Link
           to="/login"
           style={{
