@@ -1,8 +1,31 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { getStoredToken, setStoredToken, studentAuthApi } from '../services/apiClient';
 
 const AuthContext = createContext(null);
 
 const STORAGE_KEY = 'eduquiz_auth_user';
+
+function buildInitials(name) {
+  if (!name || typeof name !== 'string') {
+    return 'SV';
+  }
+
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+
+  return `${parts[parts.length - 2][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function normalizeStudentUser(apiUser) {
+  return {
+    ...apiUser,
+    role: apiUser?.role || 'student',
+    mssv: apiUser?.student_code || apiUser?.mssv || '',
+    initials: apiUser?.initials || buildInitials(apiUser?.name),
+  };
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
@@ -15,13 +38,111 @@ export function AuthProvider({ children }) {
     }
   });
 
+  const [token, setToken] = useState(() => getStoredToken());
+
+  const persistSession = (nextUser, nextToken) => {
+    setUser(nextUser);
+    setToken(nextToken || null);
+    setStoredToken(nextToken || null);
+
+    try {
+      if (nextUser) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser));
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    } catch (e) {
+      console.error('Lỗi khi lưu thông tin người dùng vào localStorage:', e);
+    }
+  };
+
+  useEffect(() => {
+    const initialToken = getStoredToken();
+    if (!initialToken) {
+      return;
+    }
+
+    let initialRole;
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      initialRole = stored ? JSON.parse(stored)?.role : null;
+    } catch {
+      initialRole = null;
+    }
+
+    if (initialRole !== 'student') {
+      return;
+    }
+
+    let isCancelled = false;
+    const syncTimer = window.setTimeout(() => {
+      if (isCancelled) {
+        return;
+      }
+
+      studentAuthApi
+        .me()
+        .then((res) => {
+          if (isCancelled || !res?.data?.user) {
+            return;
+          }
+          const syncedUser = normalizeStudentUser(res.data.user);
+          persistSession(syncedUser, initialToken);
+        })
+        .catch((err) => {
+          if (!isCancelled && (err?.status === 401 || err?.status === 403)) {
+            persistSession(null, null);
+          }
+        });
+    }, 250);
+
+    return () => {
+      isCancelled = true;
+      window.clearTimeout(syncTimer);
+    };
+  }, []);
+
   /**
-   * Đăng nhập người dùng theo vai trò
+   * Đăng ký tài khoản sinh viên mới qua Laravel API và lưu phiên đăng nhập
+   */
+  const registerStudent = async ({
+    name,
+    email,
+    studentCode,
+    password,
+    passwordConfirmation,
+  }) => {
+    const res = await studentAuthApi.register({
+      name,
+      email,
+      studentCode,
+      password,
+      passwordConfirmation,
+    });
+
+    const normalizedUser = normalizeStudentUser(res.data.user);
+    persistSession(normalizedUser, res.data.token);
+    return normalizedUser;
+  };
+
+  /**
+   * Đăng nhập sinh viên qua Laravel API và lưu phiên đăng nhập
+   */
+  const loginStudent = async ({ identifier, password }) => {
+    const res = await studentAuthApi.login({ identifier, password });
+
+    const normalizedUser = normalizeStudentUser(res.data.user);
+    persistSession(normalizedUser, res.data.token);
+    return normalizedUser;
+  };
+
+  /**
+   * Đăng nhập nhanh / demo theo vai trò (dùng cho Giảng viên / Quản trị viên)
    * @param {'admin' | 'teacher' | 'student'} role - Vai trò của người dùng
    * @param {Object} customData - Thông tin bổ sung
    */
   const login = (role = 'student', customData = {}) => {
-    let authUser = null;
+    let authUser;
 
     if (role === 'admin') {
       authUser = {
@@ -56,34 +177,36 @@ export function AuthProvider({ children }) {
       };
     }
 
-    setUser(authUser);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(authUser));
-    } catch (e) {
-      console.error('Lỗi khi lưu thông tin người dùng vào localStorage:', e);
-    }
+    persistSession(authUser, customData.token || null);
     return authUser;
   };
 
   /**
-   * Đăng xuất khỏi hệ thống
+   * Đăng xuất khỏi hệ thống (thu hồi token trên Backend nếu có)
    */
   const logout = () => {
-    setUser(null);
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch (e) {
-      console.error('Lỗi khi xóa phiên đăng nhập:', e);
+    const activeToken = getStoredToken();
+    if (activeToken) {
+      studentAuthApi.logout().catch(() => {});
     }
+    persistSession(null, null);
   };
 
   /**
    * Cập nhật thông tin người dùng trong phiên đăng nhập
    * @param {Object} updatedFields - Các trường cần cập nhật
    */
-  const updateUser = (updatedFields) => {
+  const updateUser = useCallback((updatedFields) => {
     setUser((prev) => {
-      const updated = { ...(prev || {}), ...updatedFields };
+      const merged = { ...(prev || {}), ...updatedFields };
+      const nextName = updatedFields?.name ?? merged.name;
+      const updated = {
+        ...merged,
+        mssv: updatedFields?.student_code ?? merged.student_code ?? merged.mssv ?? '',
+        initials:
+          updatedFields?.initials ||
+          (updatedFields?.name ? buildInitials(nextName) : merged.initials || buildInitials(nextName)),
+      };
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       } catch (e) {
@@ -91,7 +214,7 @@ export function AuthProvider({ children }) {
       }
       return updated;
     });
-  };
+  }, []);
 
   /**
    * Chuyển đổi nhanh vai trò (phục vụ mục đích kiểm thử / demo đồ án)
@@ -104,8 +227,11 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider
       value={{
         user,
+        token,
         isAuthenticated: !!user,
         role: user?.role || null,
+        registerStudent,
+        loginStudent,
         login,
         logout,
         switchRole,
