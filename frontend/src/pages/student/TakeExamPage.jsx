@@ -1,500 +1,622 @@
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAuth } from '../../context/AuthContext'
+import { studentExamApi } from '../../services/apiClient'
+import { formatDateTime } from './examViewModel'
 import './take-exam.css'
 
-export default function TakeExamPage({ exam, onBack, onComplete }) {
-  const currentExam = exam || {
-    room: 'LỊCH SỬ ĐẢNG',
-    roomCode: 'HA5',
-    title: 'Lịch sử Đảng cộng sản Việt Nam HUBT (chuẩn 2025) - Lsđ - lsd',
-    duration: '45 phút',
-    totalQuestions: 50
+function computeDeadlineTimestamp(remainingSeconds) {
+  return Date.now() + Math.max(0, Number(remainingSeconds)) * 1000
+}
+
+function formatCountdown(totalSeconds) {
+  const safe = Math.max(0, Number(totalSeconds) || 0)
+  const hours = Math.floor(safe / 3600)
+  const minutes = Math.floor((safe % 3600) / 60)
+  const seconds = safe % 60
+
+  if (hours > 0) {
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
   }
 
-  // Khởi tạo danh sách 50 câu hỏi phong phú & chuẩn Figma
-  const initialQuestions = [
-    {
-      id: 1,
-      title: 'Đảng Cộng sản Việt Nam được thành lập vào ngày tháng năm nào và tại đâu?',
-      codeSnippet: 'Hội nghị hợp nhất 03/02/1930',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Ngày 03/02/1930 tại Hương Cảng (Trung Quốc)' },
-        { key: 'B', text: 'Ngày 03/02/1930 tại Quảng Châu (Trung Quốc)' },
-        { key: 'C', text: 'Ngày 09/03/1930 tại Cao Bằng' },
-        { key: 'D', text: 'Ngày 19/08/1945 tại Hà Nội' }
-      ]
-    },
-    {
-      id: 2,
-      title: 'Văn kiện nào sau đây được coi là Cương lĩnh chính trị đầu tiên của Đảng ta?',
-      codeSnippet: 'Cương lĩnh chính trị tháng 02/1930',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Luận cương chính trị tháng 10/1930' },
-        { key: 'B', text: 'Chánh cương vắn tắt, Sách lược vắn tắt của Đảng' },
-        { key: 'C', text: 'Chỉ thị Kháng chiến kiến quốc (1945)' },
-        { key: 'D', text: 'Báo cáo Bàn về cách mạng Việt Nam (1951)' }
-      ]
-    },
-    {
-      id: 3,
-      title: 'Ai là Tổng Bí thư đầu tiên của Ban Chấp hành Trung ương Đảng Cộng sản Việt Nam?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Đồng chí Nguyễn Ái Quốc' },
-        { key: 'B', text: 'Đồng chí Trần Phú' },
-        { key: 'C', text: 'Đồng chí Lê Hồng Phong' },
-        { key: 'D', text: 'Đồng chí Hà Huy Tập' }
-      ]
-    },
-    {
-      id: 4,
-      title: 'Hội nghị Ban Chấp hành Trung ương Đảng lần thứ 8 (tháng 5/1941) đã chủ trương thành lập mặt trận nào?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Mặt trận Liên Việt' },
-        { key: 'B', text: 'Mặt trận Tổ quốc Việt Nam' },
-        { key: 'C', text: 'Mặt trận Việt Nam Độc lập Đồng minh (Việt Minh)' },
-        { key: 'D', text: 'Mặt trận Dân chủ Đông Dương' }
-      ]
-    },
-    {
-      id: 5,
-      title: 'Chỉ thị "Nhật - Pháp bắn nhau và hành động của chúng ta" ra đời vào thời gian nào?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Ngày 12/03/1945' },
-        { key: 'B', text: 'Ngày 09/03/1945' },
-        { key: 'C', text: 'Ngày 15/08/1945' },
-        { key: 'D', text: 'Ngày 02/09/1945' }
-      ]
-    },
-    {
-      id: 6,
-      title: 'Bản "Tuyên ngôn Độc lập" khai sinh ra nước Việt Nam Dân chủ Cộng hòa được đọc tại đâu?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Quảng trường Ba Đình, Hà Nội' },
-        { key: 'B', text: 'Nhà hát Lớn Hà Nội' },
-        { key: 'C', text: 'Quảng trường Cách mạng Tháng Tám' },
-        { key: 'D', text: 'Chiến khu Tân Trào, Tuyên Quang' }
-      ]
-    },
-    {
-      id: 7,
-      title: 'Đại hội đại biểu toàn quốc lần thứ II của Đảng (tháng 2/1951) quyết định đổi tên Đảng thành gì?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Đảng Lao động Việt Nam' },
-        { key: 'B', text: 'Đảng Cộng sản Đông Dương' },
-        { key: 'C', text: 'Đảng Dân chủ Việt Nam' },
-        { key: 'D', text: 'Hội Nghiên cứu Chủ nghĩa Mác' }
-      ]
-    },
-    {
-      id: 8,
-      title: 'Chiến dịch lịch sử Điện Biên Phủ toàn thắng vào ngày tháng năm nào?',
-      codeSnippet: 'Chiến dịch lịch sử 1954',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: '07/05/1954' },
-        { key: 'B', text: '13/03/1954' },
-        { key: 'C', text: '21/07/1954' },
-        { key: 'D', text: '10/10/1954' }
-      ]
-    },
-    {
-      id: 9,
-      title: 'Hiệp định Giơ-ne-vơ về chấm dứt chiến tranh, lập lại hòa bình ở Đông Dương được ký kết vào năm nào?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Năm 1954' },
-        { key: 'B', text: 'Năm 1953' },
-        { key: 'C', text: 'Năm 1973' },
-        { key: 'D', text: 'Năm 1975' }
-      ]
-    },
-    {
-      id: 10,
-      title: 'Hội nghị Trung ương lần thứ 15 (tháng 1/1959) đã mở đường cho phong trào nào bùng nổ ở miền Nam?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Phong trào Đồng Khởi' },
-        { key: 'B', text: 'Phong trào Ba sẵn sàng' },
-        { key: 'C', text: 'Phong trào Năm xung phong' },
-        { key: 'D', text: 'Tổng tiến công và nổi dậy Tết Mậu Thân' }
-      ]
-    },
-    {
-      id: 11,
-      title: 'Đại hội nào của Đảng đã đề ra đường lối đổi mới toàn diện đất nước?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Đại hội đại biểu toàn quốc lần thứ VI (12/1986)' },
-        { key: 'B', text: 'Đại hội đại biểu toàn quốc lần thứ V (1982)' },
-        { key: 'C', text: 'Đại hội đại biểu toàn quốc lần thứ VII (1991)' },
-        { key: 'D', text: 'Đại hội đại biểu toàn quốc lần thứ VIII (1996)' }
-      ]
-    },
-    {
-      id: 12,
-      title: 'Đặc trưng bản chất của nền kinh tế thị trường định hướng xã hội chủ nghĩa ở nước ta là gì?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Kinh tế nhà nước giữ vai trò chủ đạo' },
-        { key: 'B', text: 'Kinh tế tư nhân giữ vai trò chủ đạo' },
-        { key: 'C', text: 'Tập trung bao cấp và bình quân tuyệt đối' },
-        { key: 'D', text: 'Tự do cạnh tranh không có sự quản lý của Nhà nước' }
-      ]
-    },
-    {
-      id: 13,
-      title: 'Chiến dịch Hồ Chí Minh lịch sử giải phóng hoàn toàn miền Nam, thống nhất đất nước toàn thắng vào ngày nào?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: '30/04/1975' },
-        { key: 'B', text: '26/03/1975' },
-        { key: 'C', text: '01/05/1975' },
-        { key: 'D', text: '19/05/1975' }
-      ]
-    },
-    {
-      id: 14,
-      title: 'Dựa vào biểu đồ phân tích chu kỳ tăng trưởng kinh tế và các giai đoạn thực hiện kế hoạch 5 năm (như hình minh họa bên dưới), giai đoạn nào ghi nhận tốc độ phục hồi GDP vượt ngưỡng biên độ f(x)?',
-      codeSnippet: 'Đồ thị phân tích hàm chu kỳ: f(x) = k * log(x) + C',
-      hasDiagram: true,
-      options: [
-        { key: 'A', text: 'Giai đoạn chuyển đổi cơ cấu (x > 2.5) với tốc độ tăng trưởng ổn định' },
-        { key: 'B', text: 'Điểm uốn cực trị tại tọa độ O(1.5, 2.0)' },
-        { key: 'C', text: 'Vùng bão hòa tiệm cận trục ngang Ox' },
-        { key: 'D', text: 'Chu kỳ suy thoái cục bộ thời kỳ mở cửa' }
-      ]
-    },
-    {
-      id: 15,
-      title: 'Đại hội XIII của Đảng (2021) xác định mục tiêu đến năm 2045 nước ta trở thành quốc gia như thế nào?',
-      codeSnippet: 'Chiến lược phát triển 2021 - 2030, tầm nhìn 2045',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Nước đang phát triển có thu nhập trung bình thấp' },
-        { key: 'B', text: 'Nước phát triển, thu nhập cao theo định hướng XHCN' },
-        { key: 'C', text: 'Nước công nghiệp hóa nông nghiệp truyền thống' },
-        { key: 'D', text: 'Quốc gia trung hòa carbon hoàn toàn' }
-      ]
-    },
-    {
-      id: 16,
-      title: 'Bài học kinh nghiệm hàng đầu về công tác xây dựng, chỉnh đốn Đảng được khẳng định xuyên suốt là gì?',
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: 'Giữ vững bản chất giai cấp công nhân và nguyên tắc tập trung dân chủ' },
-        { key: 'B', text: 'Phân quyền độc lập tuyệt đối giữa các cơ sở Đảng địa phương' },
-        { key: 'C', text: 'Mở rộng quy mô đảng viên không kèm theo tiêu chuẩn chất lượng' },
-        { key: 'D', text: 'Cắt giảm các kỳ sinh hoạt chi bộ định kỳ để tăng năng suất' }
-      ]
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+}
+
+function formatSpentDuration(totalSeconds) {
+  const safe = Math.max(0, Number(totalSeconds) || 0)
+  const hours = Math.floor(safe / 3600)
+  const minutes = Math.floor((safe % 3600) / 60)
+  const seconds = safe % 60
+
+  if (hours > 0) {
+    return `${hours}g ${minutes}p ${seconds}s`
+  }
+
+  return `${minutes}p ${String(seconds).padStart(2, '0')}s`
+}
+
+function mapSubmittedResultToView(apiResult, fallbackUser) {
+  const reviewQuestions = Array.isArray(apiResult?.questions)
+    ? apiResult.questions.map((item, idx) => {
+        const scoreNum = Number(item.score ?? 1)
+        const earnedNum = Number(item.score_earned ?? 0)
+        const pointsLabel =
+          item.status === 'correct'
+            ? `+${earnedNum.toFixed(2)} ĐIỂM`
+            : `${earnedNum.toFixed(2)} / ${scoreNum.toFixed(2)} ĐIỂM`
+
+        return {
+          id: item.order || idx + 1,
+          questionId: item.question_id,
+          status: item.status || 'skip',
+          title: item.content,
+          image: item.image || null,
+          points: pointsLabel,
+          solution: item.explanation || '',
+          options: Array.isArray(item.options)
+            ? item.options.map((opt) => ({
+                id: opt.id,
+                key: opt.key,
+                text: opt.content,
+                isChosen: Boolean(opt.is_chosen),
+                isCorrect: Boolean(opt.is_correct),
+              }))
+            : [],
+        }
+      })
+    : []
+
+  return {
+    isBackendResult: true,
+    attemptId: apiResult.attempt_id || apiResult.id,
+    examSessionId: apiResult.exam_session_id,
+    status: apiResult.status,
+    title: apiResult.title,
+    roomCode: apiResult.room_code || 'ONLINE',
+    examCode: apiResult.exam_code,
+    candidateName: apiResult.candidate_name || fallbackUser?.name || 'Sinh viên',
+    candidateSBD: apiResult.candidate_code || fallbackUser?.student_code || '---',
+    submitTime: apiResult.submitted_at ? formatDateTime(apiResult.submitted_at) : 'Vừa nộp',
+    durationTotal: `${apiResult.duration_minutes || 45} phút`,
+    timeSpent: formatSpentDuration(apiResult.duration_seconds),
+    totalScore: Number(apiResult.score ?? 0).toFixed(1),
+    maxScore: Number(apiResult.max_score ?? 10).toFixed(0),
+    correctCount: Number(apiResult.correct_count ?? 0),
+    wrongCount: Number(apiResult.wrong_count ?? 0),
+    skipCount: Number(apiResult.skip_count ?? 0),
+    totalQuestions: Number(apiResult.total_questions ?? reviewQuestions.length),
+    allowReviewQuestions: Boolean(apiResult.allow_review_questions ?? true),
+    allowReviewSolutions: Boolean(apiResult.allow_review_solutions ?? true),
+    questions: reviewQuestions,
+  }
+}
+
+function hydrateStateFromAttempt(attemptData) {
+  const list = Array.isArray(attemptData?.questions) ? attemptData.questions : []
+  const answersMap = {}
+  const flagsMap = {}
+
+  list.forEach((item) => {
+    if (item.selected_option_id !== null && item.selected_option_id !== undefined) {
+      answersMap[item.question_id] = Number(item.selected_option_id)
     }
-  ]
-
-  // Bổ sung đầy đủ cho đủ 50 câu
-  for (let i = 17; i <= 50; i++) {
-    initialQuestions.push({
-      id: i,
-      title: `Câu hỏi số ${i}: Nội dung quan điểm chỉ đạo của Đảng về công tác phát triển giáo dục, đào tạo và khoa học công nghệ trong kỷ nguyên mới?`,
-      hasDiagram: false,
-      options: [
-        { key: 'A', text: `Phương án A cho câu hỏi ${i}: Là quốc sách hàng đầu và động lực then chốt` },
-        { key: 'B', text: `Phương án B cho câu hỏi ${i}: Trách nhiệm riêng của các trường đại học` },
-        { key: 'C', text: `Phương án C cho câu hỏi ${i}: Phát triển tự phát theo quy luật thị trường` },
-        { key: 'D', text: `Phương án D cho câu hỏi ${i}: Chỉ đầu tư khi hoàn thành công nghiệp hóa` }
-      ]
-    })
-  }
-
-  // Pre-fill answers theo đúng Figma (câu 1..7, 9..13 đã làm; câu 8 đặt cờ; câu 14 đang xem)
-  const [selectedAnswers, setSelectedAnswers] = useState({
-    1: 'A',
-    2: 'B',
-    3: 'B',
-    4: 'C',
-    5: 'A',
-    6: 'A',
-    7: 'A',
-    9: 'A',
-    10: 'A',
-    11: 'A',
-    12: 'A',
-    13: 'A'
+    if (item.is_flagged) {
+      flagsMap[item.question_id] = true
+    }
   })
 
-  // Trạng thái cờ (Câu 8 được đặt cờ như trong Figma)
-  const [flaggedQuestions, setFlaggedQuestions] = useState({ 8: true })
+  return {
+    questions: list,
+    answersMap,
+    flagsMap,
+    firstOrder: list[0]?.order || 1,
+  }
+}
 
-  // Câu hỏi đang hoạt động (Figma focus vào câu 14)
-  const [activeQuestion, setActiveQuestion] = useState(14)
+export default function TakeExamPage({
+  exam,
+  initialAttempt = null,
+  attemptId: propAttemptId = null,
+  onBack,
+  onComplete,
+}) {
+  const { user } = useAuth()
 
-  // Đếm ngược 44 phút 59 giây
-  const [timeLeft, setTimeLeft] = useState(44 * 60 + 59)
+  const [attempt, setAttempt] = useState(initialAttempt)
+  const [questions, setQuestions] = useState(() =>
+    initialAttempt ? hydrateStateFromAttempt(initialAttempt).questions : []
+  )
+  const [selectedAnswers, setSelectedAnswers] = useState(() =>
+    initialAttempt ? hydrateStateFromAttempt(initialAttempt).answersMap : {}
+  )
+  const [flaggedQuestions, setFlaggedQuestions] = useState(() =>
+    initialAttempt ? hydrateStateFromAttempt(initialAttempt).flagsMap : {}
+  )
+  const [activeOrder, setActiveOrder] = useState(() =>
+    initialAttempt ? hydrateStateFromAttempt(initialAttempt).firstOrder : 1
+  )
 
-  // Modal xác nhận nộp bài
+  const targetAttemptId = propAttemptId || exam?.in_progress_attempt_id || null
+  const targetExamId = exam?.id || null
+  const hasAttemptSource = Boolean(initialAttempt || targetAttemptId || targetExamId)
+
+  const [isLoading, setIsLoading] = useState(() => !initialAttempt && hasAttemptSource)
+  const [loadError, setLoadError] = useState(() =>
+    !hasAttemptSource ? 'Không tìm thấy phiên làm bài thi. Vui lòng quay lại chọn bài thi.' : ''
+  )
+  const [actionBanner, setActionBanner] = useState('')
+  const [syncStatus, setSyncStatus] = useState('saved') // 'saved' | 'saving' | 'error'
+  const [isInteractionLocked, setIsInteractionLocked] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
   const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [confirmPromptText, setConfirmPromptText] = useState('')
+  const [confirmRequiresForce, setConfirmRequiresForce] = useState(false)
 
-  // Kết quả sau khi nộp (Figma Screen 2)
-  const [isSubmitted, setIsSubmitted] = useState(false)
+  const [timeLeft, setTimeLeft] = useState(() =>
+    initialAttempt?.remaining_seconds !== null && initialAttempt?.remaining_seconds !== undefined
+      ? Number(initialAttempt.remaining_seconds)
+      : null
+  )
 
-  // Timer đếm ngược mỗi giây
-  useEffect(() => {
-    if (isSubmitted) return
-    const timer = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(timer)
-          handleConfirmSubmit()
-          return 0
+  const deadlineTimestampRef = useRef(null)
+  const autoSubmitTriggeredRef = useRef(false)
+  const unsyncedAnswersRef = useRef({})
+  const syncTimerRef = useRef(null)
+  const isSyncingAnswerRef = useRef(false)
+  const isSubmittingRef = useRef(false)
+
+  const applyAttemptPayload = useCallback((attemptPayload) => {
+    const hydrated = hydrateStateFromAttempt(attemptPayload)
+    setAttempt(attemptPayload)
+    setQuestions(hydrated.questions)
+    setSelectedAnswers(hydrated.answersMap)
+    setFlaggedQuestions(hydrated.flagsMap)
+    setActiveOrder(hydrated.firstOrder)
+
+    if (
+      attemptPayload?.remaining_seconds !== null &&
+      attemptPayload?.remaining_seconds !== undefined
+    ) {
+      const secs = Math.max(0, Number(attemptPayload.remaining_seconds))
+      setTimeLeft(secs)
+      deadlineTimestampRef.current = computeDeadlineTimestamp(secs)
+    } else {
+      setTimeLeft(null)
+      deadlineTimestampRef.current = null
+    }
+  }, [])
+
+  const submitToServer = useCallback(
+    async ({ forceSubmit = false } = {}) => {
+      const currentAttemptId = attempt?.attempt_id || attempt?.id || propAttemptId
+      if (!currentAttemptId) {
+        return
+      }
+
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current)
+        syncTimerRef.current = null
+      }
+
+      isSubmittingRef.current = true
+      setIsSubmitting(true)
+      setActionBanner('')
+
+      const pendingAnswers = Object.entries(unsyncedAnswersRef.current).map(
+        ([questionId, optionId]) => ({
+          question_id: Number(questionId),
+          option_id: optionId,
+        })
+      )
+
+      try {
+        const res = await studentExamApi.submitAttempt(currentAttemptId, {
+          forceSubmit,
+          answers: pendingAnswers,
+        })
+        unsyncedAnswersRef.current = {}
+        setShowConfirmModal(false)
+
+        if (res?.data?.result && onComplete) {
+          onComplete(mapSubmittedResultToView(res.data.result, user))
         }
-        return prev - 1
+      } catch (err) {
+        const errorCode = err?.data?.error_code
+        if (errorCode === 'UnansweredQuestions' && !forceSubmit) {
+          setConfirmPromptText(
+            err?.message || 'Thông báo: còn câu hỏi chưa làm, bạn có muốn nộp bài không ?'
+          )
+          setConfirmRequiresForce(true)
+          setShowConfirmModal(true)
+        } else {
+          setShowConfirmModal(false)
+          setActionBanner(err?.message || 'Không thể nộp bài thi. Vui lòng thử lại.')
+        }
+      } finally {
+        isSubmittingRef.current = false
+        setIsSubmitting(false)
+      }
+    },
+    [attempt, onComplete, propAttemptId, user]
+  )
+
+  // Khởi tạo mốc deadline khi có sẵn initialAttempt từ trang chuẩn bị thi
+  useEffect(() => {
+    if (
+      initialAttempt &&
+      deadlineTimestampRef.current === null &&
+      initialAttempt.remaining_seconds !== null &&
+      initialAttempt.remaining_seconds !== undefined
+    ) {
+      deadlineTimestampRef.current = Date.now() + Math.max(0, Number(initialAttempt.remaining_seconds)) * 1000
+    }
+  }, [initialAttempt])
+
+  // Tải phiên làm bài khi reload (F5) hoặc khi chưa có initialAttempt
+  useEffect(() => {
+    if (initialAttempt || (!targetAttemptId && !targetExamId)) {
+      return undefined
+    }
+
+    let isCancelled = false
+
+    const requestPromise = targetAttemptId
+      ? studentExamApi.getAttempt(targetAttemptId)
+      : studentExamApi.start(targetExamId)
+
+    requestPromise
+      .then((res) => {
+        if (isCancelled || !res?.data?.attempt) return
+        applyAttemptPayload(res.data.attempt)
       })
+      .catch((err) => {
+        if (isCancelled) return
+        const errorCode = err?.data?.error_code
+        const completedId = err?.data?.data?.attempt_id || targetAttemptId
+        if ((errorCode === 'Time Out' || errorCode === 'AttemptCompleted') && completedId) {
+          studentExamApi
+            .submitAttempt(completedId, { forceSubmit: true })
+            .then((submitRes) => {
+              if (!isCancelled && submitRes?.data?.result && onComplete) {
+                onComplete(mapSubmittedResultToView(submitRes.data.result, user))
+              }
+            })
+            .catch(() => {
+              if (!isCancelled) {
+                setLoadError(err?.message || 'Phiên làm bài đã kết thúc.')
+              }
+            })
+          return
+        }
+        setLoadError(err?.message || 'Không thể tải đề thi.')
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoading(false)
+      })
+
+    return () => {
+      isCancelled = true
+    }
+  }, [applyAttemptPayload, initialAttempt, onComplete, targetAttemptId, targetExamId, user])
+
+  // Đồng hồ đếm ngược theo deadline của server
+  useEffect(() => {
+    if (!attempt || deadlineTimestampRef.current === null || isInteractionLocked) {
+      return undefined
+    }
+
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((deadlineTimestampRef.current - Date.now()) / 1000)
+      )
+      setTimeLeft(remaining)
+
+      if (remaining <= 0 && !autoSubmitTriggeredRef.current) {
+        autoSubmitTriggeredRef.current = true
+        window.clearInterval(timer)
+        setIsInteractionLocked(true)
+        setActionBanner('Đã hết thời gian làm bài. Hệ thống đang tự động thu bài...')
+        submitToServer({ forceSubmit: true })
+      }
     }, 1000)
-    return () => clearInterval(timer)
-  }, [isSubmitted])
 
-  // Format thời gian mm:ss
-  const formatTime = seconds => {
-    const m = Math.floor(seconds / 60)
-    const s = seconds % 60
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
-  }
+    return () => window.clearInterval(timer)
+  }, [attempt, isInteractionLocked, submitToServer])
 
-  // Chọn đáp án
-  const handleSelectOption = (questionId, optionKey) => {
-    setSelectedAnswers(prev => ({
+  const handleTimeoutFromAction = useCallback(
+    (err, fallbackText) => {
+      setIsInteractionLocked(true)
+      setTimeLeft(0)
+      setSyncStatus('error')
+      setActionBanner(err?.message || fallbackText)
+
+      if (!autoSubmitTriggeredRef.current) {
+        autoSubmitTriggeredRef.current = true
+        submitToServer({ forceSubmit: true })
+      }
+    },
+    [submitToServer]
+  )
+
+  // Dọn bộ đếm debounce khi rời trang
+  useEffect(() => {
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current)
+      }
+    }
+  }, [])
+
+  // Tuần tự đồng bộ từng đáp án chưa lưu để không làm nghẽn hàng đợi HTTP khi thí sinh bấm nhanh
+  const flushNextUnsyncedAnswer = useCallback(async () => {
+    if (isSyncingAnswerRef.current || isSubmittingRef.current || isInteractionLocked || !attempt) {
+      return
+    }
+
+    isSyncingAnswerRef.current = true
+    setSyncStatus('saving')
+
+    try {
+      while (!isSubmittingRef.current) {
+        const pendingEntries = Object.entries(unsyncedAnswersRef.current)
+        if (pendingEntries.length === 0) {
+          setSyncStatus('saved')
+          break
+        }
+
+        const [rawQuestionId, optionId] = pendingEntries[0]
+        const questionId = Number(rawQuestionId)
+
+        const res = await studentExamApi.saveAnswer({
+          attemptId: attempt.attempt_id || attempt.id,
+          questionId,
+          optionId,
+        })
+
+        if (unsyncedAnswersRef.current[questionId] === optionId) {
+          delete unsyncedAnswersRef.current[questionId]
+        }
+
+        const serverRemaining = res?.data?.remaining_seconds
+        if (serverRemaining !== null && serverRemaining !== undefined) {
+          deadlineTimestampRef.current = computeDeadlineTimestamp(serverRemaining)
+        }
+      }
+    } catch (err) {
+      const errorCode = err?.data?.error_code
+
+      if (errorCode === 'Time Out' || errorCode === 'TimeOut' || errorCode === 'AttemptCompleted') {
+        handleTimeoutFromAction(err, 'Đã hết thời gian làm bài. Không chọn được câu hỏi nữa.')
+        return
+      }
+
+      setSyncStatus('error')
+      setActionBanner(err?.message || 'Không thể lưu đáp án. Vui lòng thử lại.')
+    } finally {
+      isSyncingAnswerRef.current = false
+    }
+  }, [attempt, handleTimeoutFromAction, isInteractionLocked])
+
+  // UC-EXAM-01 / Sequence Diagram 1: Chọn đáp án câu hỏi (POST /api/answers)
+  const handleSelectOption = (question, option) => {
+    if (isInteractionLocked || isSubmitting || !attempt) {
+      return
+    }
+
+    const questionId = question.question_id
+    const currentOptionId = selectedAnswers[questionId] ?? null
+
+    setActiveOrder(question.order)
+    if (currentOptionId === option.id) {
+      return
+    }
+
+    setSelectedAnswers((prev) => ({
       ...prev,
-      [questionId]: optionKey
+      [questionId]: option.id,
     }))
-    setActiveQuestion(questionId)
+    unsyncedAnswersRef.current[questionId] = option.id
+    setSyncStatus('saving')
+    setActionBanner('')
+
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current)
+    }
+
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null
+      void flushNextUnsyncedAnswer()
+    }, 250)
   }
 
-  // Toggle cờ câu hỏi
-  const handleToggleFlag = questionId => {
-    setFlaggedQuestions(prev => ({
+  // UC-EXAM-02 / Sequence Diagram 2: Đánh dấu câu hỏi (POST /api/questions/bookmark)
+  const handleToggleFlag = async (question) => {
+    if (isInteractionLocked || isSubmitting || !attempt) {
+      return
+    }
+
+    const questionId = question.question_id
+    const previousFlag = Boolean(flaggedQuestions[questionId])
+    const nextFlag = !previousFlag
+
+    setFlaggedQuestions((prev) => ({
       ...prev,
-      [questionId]: !prev[questionId]
+      [questionId]: nextFlag,
     }))
+    setSyncStatus('saving')
+    setActionBanner('')
+
+    try {
+      const res = await studentExamApi.bookmarkQuestion({
+        attemptId: attempt.attempt_id || attempt.id,
+        questionId,
+        isFlagged: nextFlag,
+      })
+
+      const confirmedFlag = Boolean(res?.data?.is_flagged ?? nextFlag)
+      setFlaggedQuestions((prev) => ({
+        ...prev,
+        [questionId]: confirmedFlag,
+      }))
+      setSyncStatus('saved')
+    } catch (err) {
+      const errorCode = err?.data?.error_code
+      setFlaggedQuestions((prev) => ({
+        ...prev,
+        [questionId]: previousFlag,
+      }))
+
+      if (errorCode === 'TimeOut' || errorCode === 'Time Out' || errorCode === 'AttemptCompleted') {
+        handleTimeoutFromAction(err, 'Đã hết thời gian làm bài. Không đánh dấu được.')
+        return
+      }
+
+      setSyncStatus('error')
+      setActionBanner(err?.message || 'Không đánh dấu được câu hỏi. Vui lòng thử lại.')
+    }
   }
 
-  // Cuộn tới câu hỏi khi bấm trên matrix
-  const handleScrollToQuestion = questionId => {
-    setActiveQuestion(questionId)
-    const el = document.getElementById(`question-card-${questionId}`)
+  const handleScrollToQuestion = (orderNum) => {
+    setActiveOrder(orderNum)
+    const el = document.getElementById(`question-card-${orderNum}`)
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
   }
 
-  // Nộp bài
-  const handleConfirmSubmit = () => {
-    setShowConfirmModal(false)
-    if (onComplete) {
-      onComplete({
-        title: currentExam.title,
-        roomCode: currentExam.roomCode,
-        candidateName: 'Đặng Mai Anh',
-        candidateSBD: '2024HUBT102',
-        submitTime: '15:42 - Hôm nay',
-        durationTotal: currentExam.duration || '45 phút',
-        timeSpent: '41p 40s',
-        totalScore: '8.6',
-        maxScore: '10',
-        correctCount: 43,
-        wrongCount: 5,
-        skipCount: 2,
-        totalQuestions: 50
-      })
-    } else {
-      setIsSubmitted(true)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+  // UC-EXAM-04 / Sequence Diagram 3: Nộp bài chấm điểm (POST /api/exam-attempts/{attemptId}/submit)
+  const handleRequestSubmit = () => {
+    if (isSubmitting || !attempt) {
+      return
     }
+
+    const totalCount = questions.length
+    const answered = Object.keys(selectedAnswers).length
+    if (totalCount - answered > 0) {
+      // Gọi trực tiếp POST /api/exam-attempts/{attemptId}/submit (force_submit = false)
+      // để Backend kiểm tra nhánh [Có câu hỏi chưa chọn đáp án] và trả thông báo xác nhận.
+      submitToServer({ forceSubmit: false })
+      return
+    }
+
+    setConfirmPromptText(
+      timeLeft !== null
+        ? `Thời gian làm bài vẫn còn ${formatCountdown(timeLeft)}. Bạn đã hoàn thành tất cả câu hỏi, xác nhận nộp bài ngay?`
+        : 'Bạn đã hoàn thành tất cả câu hỏi. Xác nhận nộp bài thi?'
+    )
+    setConfirmRequiresForce(false)
+    setShowConfirmModal(true)
   }
 
-  // Tính số liệu thống kê
-  const answeredCount = Object.keys(selectedAnswers).length
-  const flaggedCount = Object.values(flaggedQuestions).filter(Boolean).length
-  const unansweredCount = 50 - answeredCount
+  const handleConfirmSubmitModal = () => {
+    submitToServer({ forceSubmit: confirmRequiresForce })
+  }
 
-  // ========================================================
-  // RENDER: SCREEN 2 - KẾT QUẢ BÀI THI (FIGMA SCREEN 2)
-  // ========================================================
-  if (isSubmitted) {
+  if (isLoading) {
     return (
       <main className="exam-take-canvas">
-        <div className="result-view-container">
-          
-          {/* Top navigation */}
-          <div className="result-top-nav">
-            <button className="btn-result-back" onClick={onBack}>
-              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-              </svg>
-              <span>Về trang chủ</span>
-            </button>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#16A34A', fontWeight: 600, fontSize: '14px' }}>
-              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span>Đã nộp bài thi thành công</span>
-            </div>
-          </div>
-
-          {/* Khối Hero điểm số (Score Hero Card) */}
-          <section className="score-hero-card">
-            <div className="score-hero-left">
-              <span className="score-title-sub">KẾT QUẢ ĐÁNH GIÁ NĂNG LỰC HỌC TẬP</span>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
-                <span className="score-value-big">8.4</span>
-                <span className="score-value-max">/ 10.0</span>
-              </div>
-              <div className="grade-badge-box">XẾP LOẠI: GIỎI</div>
-            </div>
-
-            <div style={{
-              width: '130px',
-              height: '130px',
-              borderRadius: '50%',
-              background: '#FFFFFF',
-              boxShadow: '0 8px 24px rgba(0, 81, 213, 0.12)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: '6px solid #0051D5'
-            }}>
-              <span style={{ fontSize: '28px', fontWeight: 800, color: '#0051D5', lineHeight: 1 }}>84%</span>
-              <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>TỶ LỆ ĐÚNG</span>
-            </div>
-          </section>
-
-          {/* Grid 4 Chỉ số cốt lõi (Academic Indicators Grid) */}
-          <section className="academic-indicators-grid">
-            <div className="indicator-card">
-              <span className="indicator-label">Số câu đúng</span>
-              <span className="indicator-value green">42 / 50</span>
-              <span className="indicator-sub">Đạt 84% khối lượng</span>
-            </div>
-
-            <div className="indicator-card">
-              <span className="indicator-label">Số câu sai</span>
-              <span className="indicator-value red">5 / 50</span>
-              <span className="indicator-sub">Tương đương 10%</span>
-            </div>
-
-            <div className="indicator-card">
-              <span className="indicator-label">Bỏ trống</span>
-              <span className="indicator-value yellow">3 / 50</span>
-              <span className="indicator-sub">Chưa trả lời</span>
-            </div>
-
-            <div className="indicator-card">
-              <span className="indicator-label">An toàn thi cử</span>
-              <span className="indicator-value blue">100%</span>
-              <span className="indicator-sub">0 vi phạm giám sát</span>
-            </div>
-          </section>
-
-          {/* Phân tích năng lực theo nhóm kiến thức (Competency Breakdown) */}
-          <section className="competency-card">
-            <h3 className="competency-title">Phân tích năng lực theo từng nhóm chuyên đề</h3>
-            
-            <div className="topic-row">
-              <div className="topic-meta">
-                <span>Chuyên đề 1: Khái niệm & Cơ sở lí luận thành lập Đảng</span>
-                <span style={{ fontWeight: 700, color: '#0051D5' }}>90%</span>
-              </div>
-              <div className="topic-bar-bg">
-                <div className="topic-bar-fill" style={{ width: '90%' }}></div>
-              </div>
-            </div>
-
-            <div className="topic-row">
-              <div className="topic-meta">
-                <span>Chuyên đề 2: Đường lối kháng chiến giải phóng dân tộc (1945 - 1975)</span>
-                <span style={{ fontWeight: 700, color: '#0051D5' }}>85%</span>
-              </div>
-              <div className="topic-bar-bg">
-                <div className="topic-bar-fill" style={{ width: '85%' }}></div>
-              </div>
-            </div>
-
-            <div className="topic-row">
-              <div className="topic-meta">
-                <span>Chuyên đề 3: Công cuộc Đổi mới và hội nhập quốc tế (1986 đến nay)</span>
-                <span style={{ fontWeight: 700, color: '#0051D5' }}>80%</span>
-              </div>
-              <div className="topic-bar-bg">
-                <div className="topic-bar-fill" style={{ width: '80%' }}></div>
-              </div>
-            </div>
-
-            <div className="topic-row">
-              <div className="topic-meta">
-                <span>Chuyên đề 4: Công tác xây dựng Đảng và bài học kinh nghiệm</span>
-                <span style={{ fontWeight: 700, color: '#0051D5' }}>78%</span>
-              </div>
-              <div className="topic-bar-bg">
-                <div className="topic-bar-fill" style={{ width: '78%' }}></div>
-              </div>
-            </div>
-          </section>
-
+        <div style={{ padding: '80px 32px', textAlign: 'center', color: '#45464D', fontSize: '14px' }}>
+          Đang tải đề thi và đồng bộ thời gian làm bài từ máy chủ...
         </div>
       </main>
     )
   }
 
-  // ========================================================
-  // RENDER: SCREEN 1 - TRANG LÀM BÀI THI CHÍNH (FIGMA SCREEN 1)
-  // ========================================================
+  if (loadError || !attempt) {
+    return (
+      <main className="exam-take-canvas">
+        <div style={{ padding: '64px 32px', maxWidth: '640px', textAlign: 'center' }}>
+          <div
+            style={{
+              padding: '24px',
+              background: '#FEF2F2',
+              border: '1px solid #FECACA',
+              borderRadius: '12px',
+              color: '#991B1B',
+              marginBottom: '16px',
+              fontSize: '14px',
+            }}
+          >
+            {loadError || 'Không tìm thấy dữ liệu bài thi.'}
+          </div>
+          {onBack && (
+            <button type="button" className="btn-quit-exam" onClick={onBack} style={{ margin: '0 auto' }}>
+              Quay về trang chủ
+            </button>
+          )}
+        </div>
+      </main>
+    )
+  }
+
+  const totalQuestions = questions.length
+  const answeredCount = questions.filter((q) => selectedAnswers[q.question_id] !== undefined).length
+  const flaggedCount = questions.filter((q) => Boolean(flaggedQuestions[q.question_id])).length
+  const unansweredCount = Math.max(0, totalQuestions - answeredCount)
+  const progressPercent = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0
+
+  const syncLabel =
+    syncStatus === 'saving'
+      ? 'Đang lưu...'
+      : syncStatus === 'error'
+        ? 'Chưa đồng bộ'
+        : 'Đã lưu'
+
   return (
     <main className="exam-take-canvas">
-      
-      {/* 1. Exam Sub-Header: Progress, Quick Settings & Status Indicators */}
+      {/* 1. Exam Sub-Header: Progress, Timer & Sync Status */}
       <div className="exam-sticky-subheader">
         <div className="exam-subheader-left">
-          <span className="exam-badge-room">{currentExam.roomCode}</span>
-          <span className="exam-subheader-title" title={currentExam.title}>
-            {currentExam.title}
+          <span className="exam-badge-room">{attempt.room_code || exam?.room || 'ONLINE'}</span>
+          <span className="exam-subheader-title" title={attempt.title}>
+            {attempt.title}
           </span>
         </div>
 
         <div className="exam-subheader-center">
           {/* Đồng hồ đếm ngược */}
-          <div className={`exam-timer-box ${timeLeft < 300 ? 'warning' : ''}`}>
+          <div className={`exam-timer-box ${timeLeft !== null && timeLeft < 300 ? 'warning' : ''}`}>
             <svg className="exam-timer-icon" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <span className="exam-timer-digits">{formatTime(timeLeft)}</span>
+            <span className="exam-timer-digits">
+              {timeLeft !== null ? formatCountdown(timeLeft) : 'Tự do'}
+            </span>
           </div>
 
           {/* Thanh tiến độ làm bài */}
           <div className="exam-progress-wrap">
             <div className="exam-progress-labels">
               <span>Tiến độ</span>
-              <span>{answeredCount}/50 câu</span>
+              <span>{answeredCount}/{totalQuestions} câu</span>
             </div>
             <div className="exam-progress-bar-bg">
-              <div 
-                className="exam-progress-bar-fill" 
-                style={{ width: `${(answeredCount / 50) * 100}%` }}
+              <div
+                className="exam-progress-bar-fill"
+                style={{ width: `${progressPercent}%` }}
               ></div>
             </div>
           </div>
         </div>
 
         <div className="exam-subheader-right">
-          <div className="exam-sync-status">
-            <span className="exam-sync-dot"></span>
-            <span>Đã lưu</span>
+          <div
+            className="exam-sync-status"
+            style={
+              syncStatus === 'error'
+                ? { background: '#FEF2F2', borderColor: '#FECACA', color: '#B91C1C' }
+                : undefined
+            }
+          >
+            <span
+              className="exam-sync-dot"
+              style={syncStatus === 'error' ? { background: '#DC2626' } : undefined}
+            ></span>
+            <span>{syncLabel}</span>
           </div>
 
-          <button className="btn-quit-exam" onClick={onBack} title="Rời phòng thi">
+          <button type="button" className="btn-quit-exam" onClick={onBack} title="Rời phòng thi">
             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
             </svg>
@@ -503,41 +625,66 @@ export default function TakeExamPage({ exam, onBack, onComplete }) {
         </div>
       </div>
 
-      {/* 2. Primary Canvas Grid: Split-screen architecture with continuous scroll questions */}
+      {actionBanner && (
+        <div
+          style={{
+            width: '1216px',
+            marginTop: '16px',
+            padding: '12px 16px',
+            background: '#FEF2F2',
+            border: '1px solid #FECACA',
+            borderRadius: '8px',
+            color: '#991B1B',
+            fontSize: '13px',
+            fontWeight: 500,
+            boxSizing: 'border-box',
+          }}
+        >
+          {actionBanner}
+        </div>
+      )}
+
+      {/* 2. Primary Canvas Grid: Split-screen architecture */}
       <div className="exam-split-grid">
-        
-        {/* CỘT TRÁI: DÒNG CÂU HỎI CUỘN LIÊN TỤC (8 columns ~ 802.67px) */}
+        {/* CỘT TRÁI: DÒNG CÂU HỎI CUỘN LIÊN TỤC */}
         <section className="exam-question-stream">
-          {initialQuestions.map(q => {
-            const isFlagged = !!flaggedQuestions[q.id]
-            const isSelected = selectedAnswers[q.id]
-            const isActive = activeQuestion === q.id
+          {questions.map((q) => {
+            const isFlagged = Boolean(flaggedQuestions[q.question_id])
+            const selectedOptionId = selectedAnswers[q.question_id]
+            const isActive = activeOrder === q.order
 
             return (
-              <article 
-                key={q.id}
-                id={`question-card-${q.id}`}
+              <article
+                key={q.question_id}
+                id={`question-card-${q.order}`}
                 className={`exam-question-card ${isActive ? 'active' : ''} ${isFlagged ? 'flagged' : ''}`}
-                onClick={() => setActiveQuestion(q.id)}
+                onClick={() => setActiveOrder(q.order)}
               >
                 {/* Thanh tiêu đề câu hỏi */}
                 <div className="question-header-strip">
                   <div className="question-meta-tags">
-                    <span className="tag-question-num">CÂU {q.id}</span>
-                    <span className="tag-question-points">1.0 ĐIỂM</span>
+                    <span className="tag-question-num">CÂU {q.order}</span>
+                    <span className="tag-question-points">{Number(q.score || 1).toFixed(2)} ĐIỂM</span>
                     <span className="tag-question-type">ĐƠN LỰA CHỌN</span>
                   </div>
 
                   {/* Nút đặt cờ */}
-                  <button 
+                  <button
                     type="button"
                     className={`btn-flag-question ${isFlagged ? 'flagged' : 'neutral'}`}
+                    disabled={isInteractionLocked || isSubmitting}
                     onClick={(e) => {
                       e.stopPropagation()
-                      handleToggleFlag(q.id)
+                      handleToggleFlag(q)
                     }}
                   >
-                    <svg width="14" height="14" fill={isFlagged ? '#BA1A1A' : 'none'} viewBox="0 0 24 24" stroke={isFlagged ? '#BA1A1A' : '#45464D'}>
+                    <svg
+                      width="14"
+                      height="14"
+                      fill={isFlagged ? '#BA1A1A' : 'none'}
+                      viewBox="0 0 24 24"
+                      stroke={isFlagged ? '#BA1A1A' : '#45464D'}
+                    >
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" />
                     </svg>
                     <span>{isFlagged ? 'Bỏ cờ' : 'Đặt cờ'}</span>
@@ -546,77 +693,38 @@ export default function TakeExamPage({ exam, onBack, onComplete }) {
 
                 {/* Nội dung câu hỏi */}
                 <div className="question-prompt-text">
-                  <span>{q.title} </span>
-                  {q.codeSnippet && (
-                    <span className="code-inline">{q.codeSnippet}</span>
-                  )}
+                  <span>{q.content}</span>
                 </div>
 
-                {/* Question 14: Đồ thị minh họa chuẩn SVG Figma (Academic Diagram Illustration) */}
-                {q.hasDiagram && (
+                {q.image && (
                   <div className="academic-diagram-container">
-                    <svg className="academic-svg-canvas" viewBox="0 0 512 288" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      {/* Lưới tọa độ phụ */}
-                      <line x1="50" y1="50" x2="470" y2="50" stroke="#CBD5E1" strokeDasharray="3 3" strokeWidth="1" />
-                      <line x1="50" y1="120" x2="470" y2="120" stroke="#CBD5E1" strokeDasharray="3 3" strokeWidth="1" />
-                      <line x1="50" y1="200" x2="470" y2="200" stroke="#94A3B8" strokeWidth="1.5" />
-                      <line x1="150" y1="20" x2="150" y2="260" stroke="#94A3B8" strokeWidth="1.5" />
-                      <line x1="260" y1="20" x2="260" y2="260" stroke="#CBD5E1" strokeDasharray="3 3" strokeWidth="1" />
-                      <line x1="370" y1="20" x2="370" y2="260" stroke="#CBD5E1" strokeDasharray="3 3" strokeWidth="1" />
-
-                      {/* Trục hoành Ox với mũi tên */}
-                      <path d="M40 200 H480" stroke="#0B1C30" strokeWidth="2" strokeLinecap="round" />
-                      <polygon points="480,196 488,200 480,204" fill="#0B1C30" />
-                      <text x="490" y="204" fontFamily="Liberation Mono" fontSize="14" fontWeight="700" fill="#0B1C30">x</text>
-
-                      {/* Trục tung Oy với mũi tên */}
-                      <path d="M150 260 V25" stroke="#0B1C30" strokeWidth="2" strokeLinecap="round" />
-                      <polygon points="146,25 150,17 154,25" fill="#0B1C30" />
-                      <text x="146" y="14" fontFamily="Liberation Mono" fontSize="14" fontWeight="700" fill="#0B1C30">y</text>
-
-                      {/* Gốc tọa độ O */}
-                      <text x="136" y="216" fontFamily="Liberation Mono" fontSize="13" fontWeight="600" fill="#0B1C30">O</text>
-                      
-                      {/* Tọa độ x1, x2 */}
-                      <circle cx="260" cy="200" r="3" fill="#0051D5" />
-                      <text x="254" y="218" fontFamily="Liberation Mono" fontSize="12" fill="#0B1C30">x₁</text>
-                      <circle cx="370" cy="200" r="3" fill="#0051D5" />
-                      <text x="364" y="218" fontFamily="Liberation Mono" fontSize="12" fill="#0B1C30">x₂</text>
-
-                      {/* Đường cong đồ thị f(x) */}
-                      <path 
-                        d="M70 240 C110 220 130 180 170 120 C210 60 260 70 300 130 C340 190 390 150 450 60" 
-                        stroke="#0051D5" 
-                        strokeWidth="3" 
-                        fill="none" 
-                        strokeLinecap="round" 
-                      />
-
-                      {/* Điểm cực trị nổi bật */}
-                      <circle cx="235" cy="65" r="5" fill="#DC2626" />
-                      <text x="245" y="65" fontFamily="Inter" fontSize="12" fontWeight="600" fill="#DC2626">Cực đại P(x₀, y₀)</text>
-                    </svg>
+                    <img
+                      src={q.image}
+                      alt={`Hình minh họa câu ${q.order}`}
+                      style={{ maxWidth: '100%', maxHeight: '280px', borderRadius: '6px' }}
+                    />
                   </div>
                 )}
 
-                {/* Danh sách 4 đáp án A, B, C, D */}
+                {/* Danh sách phương án trả lời */}
                 <div className="question-options-group">
                   <div className="options-heading-sub">CHỌN MỘT ĐÁP ÁN ĐÚNG:</div>
-                  {q.options.map(opt => {
-                    const isOptionSelected = isSelected === opt.key
+                  {q.options.map((opt) => {
+                    const isOptionSelected = selectedOptionId === opt.id
 
                     return (
                       <div
-                        key={opt.key}
+                        key={opt.id}
                         className={`option-item-row ${isOptionSelected ? 'selected' : ''}`}
+                        style={isInteractionLocked ? { opacity: 0.7, cursor: 'not-allowed' } : undefined}
                         onClick={(e) => {
                           e.stopPropagation()
-                          handleSelectOption(q.id, opt.key)
+                          handleSelectOption(q, opt)
                         }}
                       >
                         <div className="option-left-content">
                           <div className="option-badge-key">{opt.key}</div>
-                          <span className="option-label-text">{opt.text}</span>
+                          <span className="option-label-text">{opt.content}</span>
                         </div>
 
                         <div className="option-radio-indicator">
@@ -631,17 +739,14 @@ export default function TakeExamPage({ exam, onBack, onComplete }) {
           })}
         </section>
 
-        {/* CỘT PHẢI: BẢNG MATRIX CÂU HỎI (Sticky Sidebar 389.33px) */}
+        {/* CỘT PHẢI: BẢNG MATRIX CÂU HỎI */}
         <aside className="exam-sticky-sidebar">
           <div className="sidebar-palette-card">
-            
-            {/* Tiêu đề & Badge số câu */}
             <div className="palette-header-strip">
               <h3 className="palette-heading-text">Bảng câu hỏi</h3>
-              <span className="palette-count-badge">50 CÂU</span>
+              <span className="palette-count-badge">{totalQuestions} CÂU</span>
             </div>
 
-            {/* Chú thích màu sắc */}
             <div className="palette-legend-grid">
               <div className="legend-item">
                 <div className="legend-swatch answered"></div>
@@ -661,12 +766,11 @@ export default function TakeExamPage({ exam, onBack, onComplete }) {
               </div>
             </div>
 
-            {/* Matrix 50 câu (5 cột x 10 hàng) */}
             <div className="palette-50-grid">
-              {Array.from({ length: 50 }, (_, i) => i + 1).map(num => {
-                const isAnswered = !!selectedAnswers[num]
-                const isFlag = !!flaggedQuestions[num]
-                const isCurrent = activeQuestion === num
+              {questions.map((q) => {
+                const isAnswered = selectedAnswers[q.question_id] !== undefined
+                const isFlag = Boolean(flaggedQuestions[q.question_id])
+                const isCurrent = activeOrder === q.order
 
                 let stateClass = 'unanswered'
                 if (isCurrent) {
@@ -677,40 +781,38 @@ export default function TakeExamPage({ exam, onBack, onComplete }) {
 
                 return (
                   <button
-                    key={num}
+                    key={q.question_id}
                     type="button"
                     className={`palette-num-btn ${stateClass}`}
-                    onClick={() => handleScrollToQuestion(num)}
-                    title={`Câu ${num}: ${isAnswered ? 'Đã làm' : 'Chưa làm'}${isFlag ? ' • Đang đặt cờ' : ''}`}
+                    onClick={() => handleScrollToQuestion(q.order)}
+                    title={`Câu ${q.order}: ${isAnswered ? 'Đã làm' : 'Chưa làm'}${isFlag ? ' • Đang đặt cờ' : ''}`}
                   >
-                    <span>{num < 10 ? `0${num}` : num}</span>
+                    <span>{q.order < 10 ? `0${q.order}` : q.order}</span>
                     {isFlag && <span className="palette-flag-dot"></span>}
                   </button>
                 )
               })}
             </div>
 
-            {/* Nút nộp bài nổi bật (Prominent Submit Button) */}
-            <button 
-              type="button" 
+            <button
+              type="button"
               className="btn-submit-exam-primary"
-              onClick={() => setShowConfirmModal(true)}
+              disabled={isSubmitting || isInteractionLocked}
+              onClick={handleRequestSubmit}
             >
               <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <span>NỘP BÀI</span>
+              <span>{isSubmitting ? 'ĐANG NỘP BÀI...' : 'NỘP BÀI'}</span>
             </button>
-
           </div>
         </aside>
-
       </div>
 
       {/* Modal xác nhận nộp bài */}
       {showConfirmModal && (
-        <div className="modal-overlay" onClick={() => setShowConfirmModal(false)}>
-          <div className="submit-confirm-modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-overlay" onClick={() => !isSubmitting && setShowConfirmModal(false)}>
+          <div className="submit-confirm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header-row">
               <div className="modal-icon-circle">
                 <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -720,7 +822,7 @@ export default function TakeExamPage({ exam, onBack, onComplete }) {
               <div>
                 <h4 className="modal-title">Xác nhận nộp bài thi?</h4>
                 <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#64748B' }}>
-                  Thời gian làm bài vẫn còn {formatTime(timeLeft)}. Hãy kiểm tra lại các câu chưa làm hoặc đánh dấu cờ.
+                  {confirmPromptText}
                 </p>
               </div>
             </div>
@@ -741,26 +843,26 @@ export default function TakeExamPage({ exam, onBack, onComplete }) {
             </div>
 
             <div className="modal-actions-row">
-              <button 
-                type="button" 
-                className="btn-modal-cancel" 
+              <button
+                type="button"
+                className="btn-modal-cancel"
+                disabled={isSubmitting}
                 onClick={() => setShowConfirmModal(false)}
               >
                 Tiếp tục làm bài
               </button>
-              <button 
-                type="button" 
-                className="btn-modal-confirm" 
-                onClick={handleConfirmSubmit}
+              <button
+                type="button"
+                className="btn-modal-confirm"
+                disabled={isSubmitting}
+                onClick={handleConfirmSubmitModal}
               >
-                Xác nhận nộp bài
+                {isSubmitting ? 'Đang chấm điểm...' : 'Xác nhận nộp bài'}
               </button>
             </div>
           </div>
         </div>
       )}
-
     </main>
   )
 }
-

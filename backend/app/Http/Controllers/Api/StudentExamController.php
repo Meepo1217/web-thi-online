@@ -4,10 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\ListStudentExamsRequest;
+use App\Http\Requests\Student\StartExamAttemptRequest;
+use App\Http\Requests\Student\SubmitExamAttemptRequest;
+use App\Http\Resources\StudentExamAttemptResource;
 use App\Http\Resources\StudentExamDetailResource;
 use App\Http\Resources\StudentExamResource;
+use App\Http\Resources\StudentSubmittedResultResource;
 use App\Models\User;
+use App\Services\ExamService;
 use App\Services\ExamSessionService;
+use App\Services\SubmissionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -18,6 +24,8 @@ class StudentExamController extends Controller
      */
     public function __construct(
         private readonly ExamSessionService $examSessionService,
+        private readonly ExamService $examService,
+        private readonly SubmissionService $submissionService,
     ) {}
 
     /**
@@ -70,6 +78,77 @@ class StudentExamController extends Controller
             'status' => 'success',
             'data' => [
                 'exam' => new StudentExamDetailResource($session),
+            ],
+        ]);
+    }
+
+    /**
+     * Start a new attempt or resume an active in-progress attempt for the given exam session.
+     */
+    public function start(StartExamAttemptRequest $request, int $exam): JsonResponse
+    {
+        $student = $this->currentStudent($request);
+        $validated = $request->validated();
+
+        $started = $this->examService->startAttempt(
+            $student,
+            $exam,
+            $validated['access_code'] ?? null,
+            $request->ip(),
+            $request->userAgent(),
+        );
+
+        $statusCode = $started['resumed'] ? 200 : 201;
+        $message = $started['resumed']
+            ? 'Đã khôi phục phiên làm bài đang diễn ra.'
+            : 'Bắt đầu làm bài thi thành công.';
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $message,
+            'data' => [
+                'resumed' => $started['resumed'],
+                'attempt' => new StudentExamAttemptResource($started['attempt']),
+            ],
+        ], $statusCode);
+    }
+
+    /**
+     * Load the current state of an active exam attempt (supports browser reload during exam).
+     */
+    public function take(Request $request, int $attemptId): JsonResponse
+    {
+        $student = $this->currentStudent($request);
+        $attempt = $this->examService->getAttemptDetail($student->id, $attemptId);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'attempt' => new StudentExamAttemptResource($attempt),
+            ],
+        ]);
+    }
+
+    /**
+     * Submit an exam attempt and trigger automatic grading (POST /api/exam-attempts/{attemptId}/submit).
+     */
+    public function submit(SubmitExamAttemptRequest $request, int $attemptId): JsonResponse
+    {
+        $student = $this->currentStudent($request);
+        $validated = $request->validated();
+
+        $gradedResult = $this->submissionService->submitExamAttempt(
+            $student->id,
+            $attemptId,
+            (bool) ($validated['force_submit'] ?? false),
+            is_array($validated['answers'] ?? null) ? $validated['answers'] : [],
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Thông báo nộp bài thi thành công',
+            'data' => [
+                'result' => new StudentSubmittedResultResource($gradedResult),
             ],
         ]);
     }

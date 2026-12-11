@@ -129,6 +129,33 @@ class ExamSessionRepository extends BaseRepository implements ExamSessionReposit
     }
 
     /**
+     * Find a public, non-draft exam session with exam template, active questions, answers, and criteria.
+     */
+    public function findPublicForAttemptStart(int $examSessionId): ?ExamSession
+    {
+        /** @var ExamSession|null $session */
+        $session = $this->model->newQuery()
+            ->with([
+                'exam' => function (BelongsTo $examQuery): void {
+                    $examQuery->with([
+                        'subject:id,code,name,description',
+                        'questions' => function ($questionQuery): void {
+                            $questionQuery->where('questions.status', 'active')
+                                ->with('answers:id,question_id,content,order');
+                        },
+                        'criteria',
+                    ]);
+                },
+            ])
+            ->where('visibility', 'public')
+            ->where('status', '!=', 'draft')
+            ->whereKey($examSessionId)
+            ->first();
+
+        return $session;
+    }
+
+    /**
      * Build the base Eloquent query for exam sessions visible to the given student.
      *
      * @return Builder<ExamSession>

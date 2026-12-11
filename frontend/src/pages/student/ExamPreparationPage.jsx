@@ -6,6 +6,7 @@ import './pages.css'
 export default function ExamPreparationPage({ exam, onBack, onStartExam }) {
   const [detail, setDetail] = useState(() => (exam ? buildExamViewModel(exam) : null))
   const [isLoading, setIsLoading] = useState(Boolean(exam?.id))
+  const [isStarting, setIsStarting] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
 
   const examId = exam?.id
@@ -58,12 +59,25 @@ export default function ExamPreparationPage({ exam, onBack, onStartExam }) {
   const attemptsUsed = detail.attempts_used ?? 0
   const attemptsLimitLabel =
     detail.max_attempts === null || detail.max_attempts === undefined ? '∞' : detail.max_attempts
-  const canStart = Boolean(detail.can_start) && !isLoading
+  const canStart = Boolean(detail.can_start) && !isLoading && !isStarting
   const startLabel = resolveExamActionLabel(detail, { forPrep: true })
 
-  const handleStart = () => {
-    if (canStart && onStartExam) {
-      onStartExam(detail)
+  const handleStart = async () => {
+    if (!canStart || !onStartExam) {
+      return
+    }
+
+    setIsStarting(true)
+    setErrorMessage('')
+
+    try {
+      const res = await studentExamApi.start(detail.id)
+      const attempt = res?.data?.attempt || null
+      onStartExam(detail, attempt)
+    } catch (err) {
+      setErrorMessage(err?.message || 'Không thể bắt đầu bài thi. Vui lòng thử lại.')
+    } finally {
+      setIsStarting(false)
     }
   }
 
@@ -201,7 +215,7 @@ export default function ExamPreparationPage({ exam, onBack, onStartExam }) {
                   <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                   </svg>
-                  <span>{isLoading ? 'Đang tải...' : startLabel}</span>
+                  <span>{isLoading ? 'Đang tải...' : isStarting ? 'Đang mở đề...' : startLabel}</span>
                 </button>
 
                 <button type="button" className="btn-back-exam-outline" onClick={onBack}>

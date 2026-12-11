@@ -29,4 +29,9 @@ interface ExamSessionRepositoryInterface extends BaseRepositoryInterface
         User $student,
         ?CarbonInterface $now = null,
     ): ?ExamSession;
+
+    /**
+     * Find a public, non-draft exam session with exam template, active questions, answers, and criteria.
+     */
+    public function findPublicForAttemptStart(int $examSessionId): ?ExamSession;
 }

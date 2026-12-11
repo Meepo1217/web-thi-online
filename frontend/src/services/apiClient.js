@@ -209,6 +209,46 @@ export const studentExamApi = {
   },
 
   show: (examId) => apiClient.get(`/student/exams/${examId}`),
+
+  start: (examId, { accessCode } = {}) =>
+    apiClient.post(
+      `/student/exams/${examId}/start`,
+      accessCode ? { access_code: accessCode } : {}
+    ),
+
+  getAttempt: (attemptId) => apiClient.get(`/exam-attempts/${attemptId}`),
+
+  saveAnswer: ({ attemptId, questionId, optionId }) =>
+    apiClient.post('/answers', {
+      attempt_id: attemptId ?? null,
+      question_id: questionId,
+      option_id: optionId ?? null,
+    }),
+
+  bookmarkQuestion: ({ attemptId, questionId, isFlagged }) => {
+    const payload = {
+      attempt_id: attemptId ?? null,
+      question_id: questionId,
+    };
+
+    if (typeof isFlagged === 'boolean') {
+      payload.is_flagged = isFlagged;
+    }
+
+    return apiClient.post('/questions/bookmark', payload);
+  },
+
+  submitAttempt: (attemptId, { forceSubmit = false, answers = [] } = {}) => {
+    const payload = {
+      force_submit: Boolean(forceSubmit),
+    };
+
+    if (Array.isArray(answers) && answers.length > 0) {
+      payload.answers = answers;
+    }
+
+    return apiClient.post(`/exam-attempts/${attemptId}/submit`, payload);
+  },
 };
 
 export default apiClient;

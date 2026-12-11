@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'score',
     'order',
     'shuffled_answer_ids',
+    'is_flagged',
 ])]
 class ExamResultQuestion extends Model
 {
@@ -23,6 +24,7 @@ class ExamResultQuestion extends Model
     protected $attributes = [
         'score' => 1.00,
         'order' => 0,
+        'is_flagged' => false,
     ];
 
     /**
@@ -36,6 +38,7 @@ class ExamResultQuestion extends Model
             'score' => 'float',
             'order' => 'integer',
             'shuffled_answer_ids' => 'array',
+            'is_flagged' => 'boolean',
         ];
     }
 
