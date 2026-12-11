@@ -43,7 +43,7 @@ export const adminNavGroups = [
         iconName: 'questions',
       },
       {
-        label: 'Quản lý môn học / khối',
+        label: 'Ngân hàng câu hỏi theo môn',
         path: '/admin/subjects',
         iconName: 'subjects',
       },

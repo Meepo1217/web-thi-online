@@ -31,19 +31,19 @@ import Register from './pages/auth/Register';
 import VerifyOtp from './pages/auth/VerifyOtp';
 import StudentPortal from './pages/student/StudentPortal';
 import AdminLayout from './components/layout/admin/AdminLayout';
-import AdminDashboard from './pages/admin/AdminDashboard';
-import UserManagement from './pages/admin/UserManagement';
-import AdminExamManagement from './pages/admin/AdminExamManagement';
-import AdminSubjectManagement from './pages/admin/AdminSubjectManagement';
-import AdminSubjectDetail from './pages/admin/AdminSubjectDetail';
-import AdminSubjectEdit from './pages/admin/AdminSubjectEdit';
-import AdminNotificationManagement from './pages/admin/AdminNotificationManagement';
-import AdminNotificationDetail from './pages/admin/AdminNotificationDetail';
-import AdminNotificationEdit from './pages/admin/AdminNotificationEdit';
-import AdminNotificationCreate from './pages/admin/AdminNotificationCreate';
-import AdminUserDetail from './pages/admin/AdminUserDetail';
-import AdminUserEdit from './pages/admin/AdminUserEdit';
-import AdminUserCreate from './pages/admin/AdminUserCreate';
+import AdminDashboard from './pages/admin/dashboard/AdminDashboard';
+import UserManagement from './pages/admin/users/UserManagement';
+import AdminExamManagement from './pages/admin/exams/AdminExamManagement';
+import AdminSubjectManagement from './pages/admin/subjects/AdminSubjectManagement';
+import AdminSubjectDetail from './pages/admin/subjects/AdminSubjectDetail';
+import AdminSubjectEdit from './pages/admin/subjects/AdminSubjectEdit';
+import AdminNotificationManagement from './pages/admin/notifications/AdminNotificationManagement';
+import AdminNotificationDetail from './pages/admin/notifications/AdminNotificationDetail';
+import AdminNotificationEdit from './pages/admin/notifications/AdminNotificationEdit';
+import AdminNotificationCreate from './pages/admin/notifications/AdminNotificationCreate';
+import AdminUserDetail from './pages/admin/users/AdminUserDetail';
+import AdminUserEdit from './pages/admin/users/AdminUserEdit';
+import AdminUserCreate from './pages/admin/users/AdminUserCreate';
 
 /**
  * Component kiểm tra kết nối với Laravel Backend
