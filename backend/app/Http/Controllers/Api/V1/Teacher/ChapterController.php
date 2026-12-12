@@ -11,6 +11,7 @@ use App\Models\Subject;
 use App\Services\ChapterService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class ChapterController extends Controller
@@ -21,10 +22,10 @@ class ChapterController extends Controller
         private readonly ChapterService $chapterService
     ) {}
 
-    public function index(Subject $subject): JsonResponse
+    public function index(Request $request, Subject $subject): JsonResponse
     {
         Gate::authorize('viewAny', Chapter::class);
-        $chapters = $this->chapterService->listBySubject($subject);
+        $chapters = $this->chapterService->listBySubject($request->user(), $subject);
 
         return $this->successResponse(
             ChapterResource::collection($chapters),
@@ -43,10 +44,10 @@ class ChapterController extends Controller
         );
     }
 
-    public function show(Chapter $chapter): JsonResponse
+    public function show(Request $request, Chapter $chapter): JsonResponse
     {
         Gate::authorize('view', $chapter);
-        $chapter = $this->chapterService->getDetail($chapter);
+        $chapter = $this->chapterService->getDetail($request->user(), $chapter);
 
         return $this->successResponse(
             new ChapterResource($chapter),

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import SubjectBreadcrumb from './SubjectBreadcrumb';
 import SubjectHeaderCard from './SubjectHeaderCard';
 import ChapterCard from './ChapterCard';
@@ -21,13 +21,14 @@ import './subject-chapters.css';
 export default function SubjectChapters() {
   const { subjectId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [subjectData, setSubjectData] = useState({
     subjectId,
-    code: '',
-    title: 'Đang tải...',
+    code: location.state?.subjectCode || '',
+    title: location.state?.subjectTitle || 'Chi tiết môn học',
     description: '',
-    statusTag: 'ĐANG HOẠT ĐỘNG',
+    statusTag: '',
     totalQuestions: 0,
   });
 
@@ -83,7 +84,7 @@ export default function SubjectChapters() {
   }, [fetchSubjectAndChapters]);
 
   const handleOpenChapter = (chapter) => {
-    navigate(`/teacher/questions/${subjectData.subjectId}/list`, {
+    navigate(`/teacher/questions/${subjectData.subjectId}/chapters/${chapter.id}`, {
       state: {
         chapterId: chapter.id,
         chapterTitle: chapter.title,

@@ -6,10 +6,15 @@ import {
 } from '../../../../components/ui/icons';
 
 /**
- * CreateHeaderActionBar - Thanh điều hướng & Cụm nút hành động trên cùng (Figma)
- * Chiều cao 64px, nền trắng, box-shadow, căn chỉnh 2 bên
+ * CreateHeaderActionBar - Thanh điều hướng & Cụm nút hành động chuẩn cho toàn bộ CRUD câu hỏi
+ * (Tạo mới / Chỉnh sửa / Chi tiết)
  */
 export default function CreateHeaderActionBar({
+  title = 'Thêm câu hỏi mới',
+  saveLabel = 'Lưu câu hỏi',
+  savingLabel = 'Đang lưu...',
+  showSaveAndAddAnother = true,
+  rightActions = null,
   onBack,
   onCancel,
   onPreview,
@@ -37,55 +42,65 @@ export default function CreateHeaderActionBar({
           <span className="qc-header-divider" aria-hidden="true" />
 
           <div className="qc-title-box">
-            <h1 className="qc-page-title">Thêm câu hỏi mới</h1>
+            <h1 className="qc-page-title">{title}</h1>
           </div>
         </div>
 
-        {/* Right: 4 Action Buttons Group */}
+        {/* Right: Action Buttons Group */}
         <div className="qc-header-actions">
-          {/* Button 1: Hủy */}
-          <button
-            type="button"
-            className="qc-btn qc-btn--cancel"
-            onClick={onCancel}
-          >
-            Hủy
-          </button>
+          {rightActions ? (
+            rightActions
+          ) : (
+            <>
+              {onCancel && (
+                <button
+                  type="button"
+                  className="qc-btn qc-btn--cancel"
+                  onClick={onCancel}
+                >
+                  Hủy
+                </button>
+              )}
 
-          {/* Button 2: Xem trước */}
-          <button
-            type="button"
-            className="qc-btn qc-btn--preview"
-            onClick={onPreview}
-          >
-            <span className="qc-btn-icon">
-              <IconEye width={16} height={11} color="#0B1C30" />
-            </span>
-            <span>Xem trước</span>
-          </button>
+              {onPreview && (
+                <button
+                  type="button"
+                  className="qc-btn qc-btn--preview"
+                  onClick={onPreview}
+                >
+                  <span className="qc-btn-icon">
+                    <IconEye width={16} height={11} color="#0B1C30" />
+                  </span>
+                  <span>Xem trước</span>
+                </button>
+              )}
 
-          {/* Button 3: Lưu & Thêm câu khác */}
-          <button
-            type="button"
-            className="qc-btn qc-btn--secondary-blue"
-            onClick={onSaveAndAddAnother}
-            disabled={isSaving}
-          >
-            Lưu & Thêm câu khác
-          </button>
+              {showSaveAndAddAnother && onSaveAndAddAnother && (
+                <button
+                  type="button"
+                  className="qc-btn qc-btn--secondary-blue"
+                  onClick={onSaveAndAddAnother}
+                  disabled={isSaving}
+                >
+                  Lưu & Thêm câu khác
+                </button>
+              )}
 
-          {/* Button 4: Lưu câu hỏi */}
-          <button
-            type="button"
-            className="qc-btn qc-btn--primary"
-            onClick={onSave}
-            disabled={isSaving}
-          >
-            <span className="qc-btn-icon">
-              <IconCheck width={13} height={13} color="#FFFFFF" />
-            </span>
-            <span>{isSaving ? 'Đang lưu...' : 'Lưu câu hỏi'}</span>
-          </button>
+              {onSave && (
+                <button
+                  type="button"
+                  className="qc-btn qc-btn--primary"
+                  onClick={onSave}
+                  disabled={isSaving}
+                >
+                  <span className="qc-btn-icon">
+                    <IconCheck width={13} height={13} color="#FFFFFF" />
+                  </span>
+                  <span>{isSaving ? savingLabel : saveLabel}</span>
+                </button>
+              )}
+            </>
+          )}
         </div>
       </header>
     </div>

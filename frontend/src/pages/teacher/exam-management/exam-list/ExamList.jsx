@@ -3,6 +3,7 @@ import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import ExamCard from './ExamCard';
 import QuestionPagination from '../../question-bank/question-list/QuestionPagination';
 import QuestionDeleteModal from '../../question-bank/question-delete/QuestionDeleteModal';
+import ExportExamModal from '../exam-edit/ExportExamModal';
 import SingleInputModal from '../../../../components/ui/SingleInputModal';
 import {
   IconArrowRight,
@@ -44,8 +45,12 @@ function mapExamToCard(exam) {
     status: exam.status,
     level: badge.level,
     levelType: badge.levelType,
-    tags: [exam.subject?.code, exam.status === 'published' ? 'Sẵn sàng' : 'Bản nháp'].filter(Boolean),
-    author: 'Giảng viên',
+    tags: [
+      exam.subject?.code,
+      exam.chapter?.name,
+      exam.status === 'published' ? 'Sẵn sàng' : exam.status === 'archived' ? 'Lưu trữ' : 'Bản nháp',
+    ].filter(Boolean),
+    author: exam.creator?.name || 'Giảng viên',
     date: exam.created_at ? new Date(exam.created_at).toLocaleDateString('vi-VN') : '',
     usageCount: exam.sessions_count ?? 0,
   };
@@ -57,14 +62,17 @@ function mapExamToCard(exam) {
  * Route: /teacher/exams/:subjectId/list
  */
 export default function ExamList() {
-  const { subjectId } = useParams();
+  const { subjectId, chapterId: chapterIdParam } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const chapterId = chapterIdParam || location.state?.chapterId || null;
 
   const [subjectTitle, setSubjectTitle] = useState(
-    location.state?.subjectTitle || EXAM_SUBJECT_INFO.name
+    location.state?.subjectTitle || ''
   );
-  const chapterTitle = location.state?.chapterTitle || EXAM_SUBJECT_INFO.chapterTitle;
+  const [chapterTitle, setChapterTitle] = useState(
+    location.state?.chapterTitle || ''
+  );
 
   const [exams, setExams] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -84,6 +92,7 @@ export default function ExamList() {
   });
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [exportTargetExam, setExportTargetExam] = useState(null);
 
   const fetchExams = useCallback(async () => {
     setIsLoading(true);
@@ -93,6 +102,9 @@ export default function ExamList() {
       if (subjectId && /^\d+$/.test(String(subjectId))) {
         params.subject_id = Number(subjectId);
       }
+      if (chapterId && /^\d+$/.test(String(chapterId))) {
+        params.chapter_id = Number(chapterId);
+      }
       const res = await examService.getExams(params);
       const rows = Array.isArray(res?.data) ? res.data : [];
       setExams(rows.map(mapExamToCard));
@@ -101,7 +113,17 @@ export default function ExamList() {
         subjectService
           .getSubjectDetail(subjectId)
           .then((subRes) => {
-            if (subRes?.data?.name) setSubjectTitle(subRes.data.name);
+            if (subRes?.data?.name) {
+              setSubjectTitle(subRes.data.name);
+            }
+            if (chapterId && Array.isArray(subRes?.data?.chapters)) {
+              const matchedChapter = subRes.data.chapters.find(
+                (ch) => String(ch.id) === String(chapterId)
+              );
+              if (matchedChapter?.name) {
+                setChapterTitle(matchedChapter.name);
+              }
+            }
           })
           .catch(() => {});
       }
@@ -113,7 +135,7 @@ export default function ExamList() {
     } finally {
       setIsLoading(false);
     }
-  }, [subjectId]);
+  }, [subjectId, chapterId]);
 
   useEffect(() => {
     fetchExams();
@@ -175,7 +197,7 @@ export default function ExamList() {
       exam: {
         code: `${selectedIds.length} ĐỀ THI ĐÃ CHỌN`,
         linkedExamsCount: selectedIds.length,
-        studentSubmissionsCount: '3,200',
+        studentSubmissionsCount: '0',
       },
       count: selectedIds.length,
     });
@@ -222,6 +244,7 @@ export default function ExamList() {
 
       const res = await examService.createExam({
         subject_id: targetSubjectId,
+        chapter_id: chapterId && /^\d+$/.test(String(chapterId)) ? Number(chapterId) : null,
         title: examTitle.trim(),
         duration: 45,
         pass_score: 5.0,
@@ -254,6 +277,22 @@ export default function ExamList() {
     });
   }, [exams, searchTerm, filterLevel]);
 
+  const paginatedExams = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredExams.slice(start, start + pageSize);
+  }, [filteredExams, currentPage, pageSize]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, filterLevel]);
+
+  const hasSubject = Boolean(subjectId && subjectTitle && subjectTitle !== 'Quản lý đề thi');
+  const headingTitle = hasSubject
+    ? chapterTitle
+      ? `${subjectTitle} • ${chapterTitle}`
+      : subjectTitle
+    : 'Tất cả đề thi';
+
   return (
     <div className="ql-page-container">
       {/* 1. Thanh tiêu đề & Điều hướng (Kế thừa 100% QuestionListHeader) */}
@@ -264,16 +303,26 @@ export default function ExamList() {
             <Link to="/teacher/exams" className="ql-breadcrumb-link">
               Quản lý đề thi
             </Link>
+            {hasSubject && (
+              <>
+                <span className="ql-breadcrumb-sep">
+                  <IconChevronRight width={5} height={8} color="#76777D" />
+                </span>
+                <Link
+                  to={`/teacher/exams/${subjectId}`}
+                  state={{ subjectTitle }}
+                  className="ql-breadcrumb-link"
+                >
+                  {subjectTitle}
+                </Link>
+              </>
+            )}
             <span className="ql-breadcrumb-sep">
               <IconChevronRight width={5} height={8} color="#76777D" />
             </span>
-            <Link to={`/teacher/exams/${subjectId || 'math'}`} className="ql-breadcrumb-link">
-              {subjectTitle}
-            </Link>
-            <span className="ql-breadcrumb-sep">
-              <IconChevronRight width={5} height={8} color="#76777D" />
+            <span className="ql-breadcrumb-current">
+              {chapterTitle || 'Danh sách đề thi'}
             </span>
-            <span className="ql-breadcrumb-current">Danh sách đề thi</span>
           </nav>
 
           {/* Sync Status Badge */}
@@ -291,7 +340,7 @@ export default function ExamList() {
                 <IconFolder width={21} height={21} color="#0051D5" />
               </div>
               <h1 className="ql-page-title">
-                Danh sách đề thi: {chapterTitle}
+                Danh sách đề thi: {headingTitle}
               </h1>
               <span className="ql-count-badge">
                 {exams.length} ĐỀ THI
@@ -305,10 +354,20 @@ export default function ExamList() {
             <button
               type="button"
               className="ql-btn ql-btn-soft"
-              onClick={() => alert('Xuất danh sách đề thi ra tệp nén / PDF')}
+              onClick={() => {
+                const target =
+                  selectedIds.length > 0
+                    ? exams.find((e) => e.id === selectedIds[0])
+                    : exams[0];
+                if (!target) {
+                  setFeedback({ type: 'error', message: 'Chưa có đề thi nào để xuất file.' });
+                  return;
+                }
+                setExportTargetExam(target);
+              }}
             >
               <IconExport width={12} height={12} color="#76777D" />
-              <span>Xuất kho đề</span>
+              <span>Xuất đề Word / Excel</span>
             </button>
 
             <button
@@ -403,24 +462,47 @@ export default function ExamList() {
         )}
       </div>
 
+      {feedback && (
+        <div
+          style={{
+            padding: '12px 16px',
+            borderRadius: '10px',
+            marginBottom: '16px',
+            fontSize: '14px',
+            fontWeight: 500,
+            backgroundColor: feedback.type === 'error' ? '#FEF2F2' : '#ECFDF5',
+            color: feedback.type === 'error' ? '#B91C1C' : '#047857',
+            border: `1px solid ${feedback.type === 'error' ? '#FECACA' : '#A7F3D0'}`,
+          }}
+        >
+          {feedback.message}
+        </div>
+      )}
+
       {/* 3. Canvas Danh sách đề thi */}
       <div className="ql-canvas">
-        {filteredExams.length > 0 ? (
-          filteredExams.map((exam) => (
+        {isLoading ? (
+          <div className="ql-empty-state">
+            <h3 className="ql-empty-title">Đang tải danh sách đề thi...</h3>
+          </div>
+        ) : paginatedExams.length > 0 ? (
+          paginatedExams.map((exam) => (
             <ExamCard
               key={exam.id}
               exam={exam}
               isSelected={selectedIds.includes(exam.id)}
               onToggleSelect={handleToggleSelect}
               onViewDetail={(item) =>
-                navigate(`/teacher/exams/${subjectId || 'math'}/detail/${item.id}`, {
-                  state: { exam: item },
-                })
+                navigate(
+                  subjectId ? `/teacher/exams/${subjectId}/detail/${item.id}` : `/teacher/exams/detail/${item.id}`,
+                  { state: { exam: item } }
+                )
               }
               onEdit={(item) =>
-                navigate(`/teacher/exams/${subjectId || 'math'}/edit/${item.id}`, {
-                  state: { exam: item },
-                })
+                navigate(
+                  subjectId ? `/teacher/exams/${subjectId}/edit/${item.id}` : `/teacher/exams/edit/${item.id}`,
+                  { state: { exam: item } }
+                )
               }
               onDelete={handleRequestDelete}
             />
@@ -468,6 +550,16 @@ export default function ExamList() {
         question={deleteModalState.exam || { code: 'EXAM-01' }}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteModalState({ isOpen: false, exam: null, count: 1 })}
+      />
+
+      {/* 7. Modal Xuất đề thi ra Word / Excel (nhiều mã đề) */}
+      <ExportExamModal
+        isOpen={Boolean(exportTargetExam)}
+        onClose={() => setExportTargetExam(null)}
+        exam={exportTargetExam}
+        onExportSuccess={(filename) =>
+          setFeedback({ type: 'success', message: `Đã xuất đề thi thành công: ${filename}` })
+        }
       />
     </div>
   );

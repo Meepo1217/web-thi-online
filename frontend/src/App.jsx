@@ -198,32 +198,32 @@ function App() {
             <Route path="dashboard" element={<TeacherHome />} />
             <Route path="schedule" element={<TeacherDashboard />} />
             <Route path="questions" element={<QuestionBankFolders />} />
-            <Route path="questions/:subjectId" element={<SubjectChapters />} />
-            <Route path="questions/:subjectId/chapters" element={<SubjectChapters />} />
-            <Route path="questions/:subjectId/list" element={<QuestionList />} />
-            <Route path="questions/:subjectId/chapters/:chapterId" element={<QuestionList />} />
             <Route path="questions/list" element={<QuestionList />} />
+            <Route path="questions/create" element={<QuestionCreate />} />
             <Route path="questions/detail/:questionId" element={<QuestionDetail />} />
             <Route path="questions/detail" element={<QuestionDetail />} />
-            <Route path="questions/create" element={<QuestionCreate />} />
-            <Route path="questions/:subjectId/create" element={<QuestionCreate />} />
             <Route path="questions/edit/:questionId" element={<QuestionEdit />} />
             <Route path="questions/edit" element={<QuestionEdit />} />
+            <Route path="questions/:subjectId/chapters/:chapterId" element={<QuestionList />} />
+            <Route path="questions/:subjectId/chapters" element={<SubjectChapters />} />
+            <Route path="questions/:subjectId/list" element={<QuestionList />} />
+            <Route path="questions/:subjectId/create" element={<QuestionCreate />} />
+            <Route path="questions/:subjectId" element={<SubjectChapters />} />
 
             {/* Quản lý đề thi (Exam Management) */}
             <Route path="exams" element={<ExamFolders />} />
+            <Route path="exams/list" element={<ExamList />} />
             <Route path="exams/detail/:examId" element={<ExamDetail />} />
             <Route path="exams/detail" element={<ExamDetail />} />
             <Route path="exams/edit/:examId" element={<ExamEdit />} />
             <Route path="exams/edit" element={<ExamEdit />} />
-            <Route path="exams/:subjectId" element={<ExamChapters />} />
+            <Route path="exams/:subjectId/chapters/:chapterId" element={<ExamList />} />
             <Route path="exams/:subjectId/chapters" element={<ExamChapters />} />
             <Route path="exams/:subjectId/list" element={<ExamList />} />
-            <Route path="exams/:subjectId/chapters/:chapterId" element={<ExamList />} />
             <Route path="exams/:subjectId/detail/:examId" element={<ExamDetail />} />
             <Route path="exams/:subjectId/edit/:examId" element={<ExamEdit />} />
             <Route path="exams/:subjectId/edit" element={<ExamEdit />} />
-            <Route path="exams/list" element={<ExamList />} />
+            <Route path="exams/:subjectId" element={<ExamChapters />} />
             <Route path="exam-management" element={<Navigate to="/teacher/exams" replace />} />
 
             {/* Quản lý ca thi và kết quả */}

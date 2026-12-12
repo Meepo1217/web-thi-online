@@ -24,7 +24,10 @@ class SubjectController extends Controller
     public function index(Request $request): JsonResponse
     {
         Gate::authorize('viewAny', Subject::class);
-        $subjects = $this->subjectService->paginate($request->only(['search', 'per_page']));
+        $subjects = $this->subjectService->paginate(
+            $request->user(),
+            $request->only(['search', 'per_page'])
+        );
 
         return $this->paginatedResponse(
             SubjectResource::collection($subjects),
@@ -43,10 +46,10 @@ class SubjectController extends Controller
         );
     }
 
-    public function show(Subject $subject): JsonResponse
+    public function show(Request $request, Subject $subject): JsonResponse
     {
         Gate::authorize('view', $subject);
-        $subject = $this->subjectService->getDetail($subject);
+        $subject = $this->subjectService->getDetail($request->user(), $subject);
 
         return $this->successResponse(
             new SubjectResource($subject),

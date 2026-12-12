@@ -41,4 +41,9 @@ class Chapter extends Model
     {
         return $this->hasMany(ExamCriterion::class);
     }
+
+    public function exams(): HasMany
+    {
+        return $this->hasMany(Exam::class);
+    }
 }

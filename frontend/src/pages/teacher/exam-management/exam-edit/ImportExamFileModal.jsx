@@ -3,80 +3,176 @@ import {
   IconUpload,
   IconFileText,
   IconExcel,
-  IconCheck,
   IconTrash,
   IconDownload,
 } from '../../../../components/ui/icons';
+import { templateService } from '../../../../services/templateService';
+import { questionService } from '../../../../services/questionService';
+import { examService } from '../../../../services/examService';
+import { subjectService } from '../../../../services/subjectService';
+import { getApiErrorMessage } from '../../../../services/apiClient';
 import '../../../../components/ui/import-file-modal.css';
 
 /**
  * ImportExamFileModal
- * Popup "Đẩy file lên" để nhập đề thi & câu hỏi từ tệp Word (.docx, .doc), Excel (.xlsx), PDF hoặc Text.
- * Hỗ trợ kéo thả file, tự động nhận diện cấu trúc câu hỏi, tùy chọn nối tiếp hoặc ghi đè.
+ * Popup nhập câu hỏi từ file Excel (.xlsx, .xls) nối trực tiếp Backend API:
+ * - Ngân hàng câu hỏi: POST /api/v1/teacher/questions/import-excel
+ * - Chỉnh sửa đề thi: POST /api/v1/teacher/exams/{exam}/import-excel
+ * Hỗ trợ tải 4 file mẫu chuẩn Excel/Word và hiển thị chi tiết lỗi từng dòng Excel nếu sai định dạng.
  */
 export default function ImportExamFileModal({
   isOpen,
   onClose,
   onImportSuccess,
-  currentCount = 0,
-  title = 'Đẩy file đề thi lên hệ thống',
-  subtitle = 'Hỗ trợ file Word (.docx), Excel (.xlsx), PDF hoặc Text',
-  badgeText = 'Nhập câu hỏi tự động',
+  title = 'Nhập câu hỏi từ file Excel / Word',
+  subtitle = 'Hỗ trợ file Excel (.xlsx, .xls) và Word (.docx) theo đúng khung mẫu chuẩn',
+  badgeText = 'Nhập Excel / Word tự động',
   targetName = 'đề thi',
+  templateType = 'exam', // 'questions' | 'exam'
+  subjectId = null,
+  chapterId = null,
+  examId = null,
 }) {
   const [file, setFile] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [importMode, setImportMode] = useState('append'); // 'append' (Nối tiếp) hoặc 'replace' (Ghi đè)
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analyzedCount, setAnalyzedCount] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadError, setUploadError] = useState(null);
+  const [rowErrors, setRowErrors] = useState([]);
+  const [downloadingFormat, setDownloadingFormat] = useState(null);
+
+  // Chọn Môn học & Chương lưu câu hỏi khi ở Ngân hàng câu hỏi
+  const [subjects, setSubjects] = useState([]);
+  const [chapters, setChapters] = useState([]);
+  const [selectedSubjectId, setSelectedSubjectId] = useState('');
+  const [selectedChapterId, setSelectedChapterId] = useState('');
+  const [isLoadingChapters, setIsLoadingChapters] = useState(false);
 
   const fileInputRef = useRef(null);
 
+  const isQuestionBankMode = templateType === 'questions';
+
   useEffect(() => {
-    if (isOpen) {
-      setFile(null);
-      setIsDragging(false);
-      setImportMode('append');
-      setIsAnalyzing(false);
-      setAnalyzedCount(0);
-      setUploadError(null);
+    if (!isOpen) return;
+
+    setFile(null);
+    setIsDragging(false);
+    setIsSubmitting(false);
+    setUploadError(null);
+    setRowErrors([]);
+    setDownloadingFormat(null);
+
+    const initialSubject =
+      subjectId && /^\d+$/.test(String(subjectId)) ? String(subjectId) : '';
+    const initialChapter =
+      chapterId && /^\d+$/.test(String(chapterId)) ? String(chapterId) : '';
+    setSelectedSubjectId(initialSubject);
+    setSelectedChapterId(initialChapter);
+
+    if (!isQuestionBankMode) return;
+
+    let active = true;
+    subjectService
+      .getSubjects({ per_page: 100 })
+      .then((res) => {
+        if (!active) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setSubjects(rows);
+        if (!initialSubject && rows.length > 0) {
+          setSelectedSubjectId(String(rows[0].id));
+        }
+      })
+      .catch(() => {
+        if (active) setSubjects([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, isQuestionBankMode, subjectId, chapterId]);
+
+  // Tải danh sách chương theo môn học đã chọn (Ngân hàng câu hỏi)
+  useEffect(() => {
+    if (!isOpen || !isQuestionBankMode || !selectedSubjectId) {
+      setChapters([]);
+      return;
     }
-  }, [isOpen]);
+
+    let active = true;
+    setIsLoadingChapters(true);
+    subjectService
+      .getChapters(Number(selectedSubjectId))
+      .then((res) => {
+        if (!active) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setChapters(rows);
+        setSelectedChapterId((prev) =>
+          rows.some((ch) => String(ch.id) === String(prev)) ? prev : ''
+        );
+      })
+      .catch(() => {
+        if (active) setChapters([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingChapters(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, isQuestionBankMode, selectedSubjectId]);
 
   if (!isOpen) return null;
 
-  // Xử lý khi chọn file
+  const handleDownloadTemplate = async (format) => {
+    setUploadError(null);
+    setRowErrors([]);
+    setDownloadingFormat(format);
+    try {
+      await templateService.downloadTemplate(templateType, format);
+    } catch (error) {
+      setUploadError(
+        getApiErrorMessage(error, `Không thể tải file mẫu (.${format}). Vui lòng thử lại.`)
+      );
+    } finally {
+      setDownloadingFormat(null);
+    }
+  };
+
+  // Kiểm tra file người dùng chọn
   const handleFileProcess = (selectedFile) => {
     if (!selectedFile) return;
 
-    // Kiểm tra định dạng
-    const validExtensions = ['.docx', '.doc', '.xlsx', '.xls', '.pdf', '.txt'];
     const fileName = selectedFile.name.toLowerCase();
-    const isValid = validExtensions.some((ext) => fileName.endsWith(ext));
+    const isExcel = fileName.endsWith('.xlsx') || fileName.endsWith('.xls');
+    const isWord = fileName.endsWith('.docx');
 
-    if (!isValid) {
-      setUploadError('Định dạng tệp không được hỗ trợ. Vui lòng chọn file Word, Excel, PDF hoặc Text.');
+    if (!isExcel && !isWord) {
+      if (fileName.endsWith('.doc')) {
+        setUploadError('Định dạng .doc cũ chưa được hỗ trợ. Vui lòng lưu file sang Word (.docx) hoặc Excel (.xlsx).');
+      } else {
+        setUploadError('Định dạng tệp không được hỗ trợ. Vui lòng chọn file Excel (.xlsx, .xls) hoặc Word (.docx).');
+      }
+      setRowErrors([]);
+      setFile(null);
+      return;
+    }
+
+    if (selectedFile.size > 10 * 1024 * 1024) {
+      setUploadError('Dung lượng file vượt quá giới hạn 10MB.');
+      setRowErrors([]);
       setFile(null);
       return;
     }
 
     setUploadError(null);
+    setRowErrors([]);
     setFile(selectedFile);
-    setIsAnalyzing(true);
-
-    // Mô phỏng quá trình AI / parser quét cấu trúc đề thi
-    setTimeout(() => {
-      setIsAnalyzing(false);
-      // Giả lập số câu hỏi phát hiện được từ file (từ 8 đến 12 câu)
-      const count = Math.floor(Math.random() * 5) + 8;
-      setAnalyzedCount(count);
-    }, 600);
   };
 
   const handleInputChange = (e) => {
     const f = e.target.files?.[0];
     if (f) handleFileProcess(f);
+    e.target.value = '';
   };
 
   const handleDragOver = (e) => {
@@ -96,63 +192,76 @@ export default function ImportExamFileModal({
     if (f) handleFileProcess(f);
   };
 
-  // Xác nhận nạp câu hỏi vào đề / ngân hàng
-  const handleConfirmImport = () => {
-    if (!file || analyzedCount === 0) return;
+  // Gửi file thật lên Laravel Backend để đọc, validate & lưu CSDL
+  const handleConfirmImport = async () => {
+    if (!file) return;
 
-    // Sinh danh sách câu hỏi mô phỏng từ file tải lên
-    const generatedQuestions = [];
-    const sampleStems = [
-      'Nghiệm của phương trình log₃(2x - 1) = 2 là:',
-      'Cho khối chóp có diện tích đáy B = 6a² và chiều cao h = 2a. Thể tích của khối chóp đã cho bằng:',
-      'Họ tất cả các nguyên hàm của hàm số f(x) = 2x + cos x là:',
-      'Trong không gian Oxyz, cho hai điểm A(1; 1; -2) và B(2; 2; 1). Vectơ AB có tọa độ là:',
-      'Cho hình lăng trụ tam giác đều ABC.A\'B\'C\' có cạnh đáy bằng a và cạnh bên bằng 2a. Góc giữa hai mặt phẳng (A\'BC) và (ABC) bằng:',
-      'Giá trị lớn nhất của hàm số f(x) = x³ - 3x + 2 trên đoạn [-1; 2] bằng:',
-      'Tập nghiệm của bất phương trình 2^(x² - x) ≤ 4 là:',
-      'Cho số phức z thỏa mãn (1 + 2i)z = 5. Môđun của số phức z bằng:',
-      'Trong không gian Oxyz, mặt cầu (S): (x - 1)² + (y + 2)² + z² = 9 có bán kính bằng:',
-      'Một tổ học sinh có 6 nam và 4 nữ. Chọn ngẫu nhiên 3 học sinh. Xác suất để chọn được 2 nam và 1 nữ là:',
-      'Tính diện tích hình phẳng giới hạn bởi đồ thị y = x² - 2x và trục hoành Ox:',
-      'Cho cấp số cộng (u_n) có u₁ = 3 và công sai d = 4. Giá trị của u₅ bằng:',
-    ];
+    setUploadError(null);
+    setRowErrors([]);
 
-    const countToGenerate = Math.min(analyzedCount, sampleStems.length);
-    for (let i = 0; i < countToGenerate; i++) {
-      const bloomName = i % 4 === 0 ? 'Nhận biết' : i % 4 === 1 ? 'Thông hiểu' : i % 4 === 2 ? 'Vận dụng' : 'Vận dụng cao';
-      const bloomType = i % 4 === 0 ? 'nhan-biet' : i % 4 === 1 ? 'thong-hieu' : i % 4 === 2 ? 'van-dung' : 'vd-cao';
-      const qNum = i + 1;
-      const qCode = `MATH-12-0${500 + i}`;
-      const correctKey = ['A', 'B', 'C', 'D'][i % 4];
-
-      generatedQuestions.push({
-        id: `MATH-12-IMPORT-${Date.now() + i}`,
-        code: `#${qCode}`,
-        number: qNum,
-        type: 'mcq',
-        points: '1.00 Điểm',
-        bloom: bloomName.toUpperCase(),
-        bloomType: bloomType,
-        chapter: 'Giải tích 12',
-        author: 'ThS. Nguyễn Văn A',
-        date: 'Hôm nay',
-        stem: sampleStems[i],
-        content: sampleStems[i],
-        correctOption: correctKey,
-        isCompleted: true,
-        tags: ['Giải tích 12', 'Nạp từ file'],
-        usageCount: 0,
-        options: [
-          { key: 'A', id: 'A', text: `Phương án A cho câu hỏi ${qNum}`, isCorrect: correctKey === 'A' },
-          { key: 'B', id: 'B', text: `Phương án B cho câu hỏi ${qNum}`, isCorrect: correctKey === 'B' },
-          { key: 'C', id: 'C', text: `Phương án C cho câu hỏi ${qNum}`, isCorrect: correctKey === 'C' },
-          { key: 'D', id: 'D', text: `Phương án D cho câu hỏi ${qNum}`, isCorrect: correctKey === 'D' },
-        ],
-      });
+    if (isQuestionBankMode && !selectedSubjectId) {
+      setUploadError('Vui lòng chọn Môn học để lưu câu hỏi.');
+      return;
     }
 
-    onImportSuccess(generatedQuestions, importMode, file.name);
-    onClose();
+    if (!isQuestionBankMode && !examId) {
+      setUploadError('Không xác định được đề thi cần nhập câu hỏi.');
+      return;
+    }
+
+    const isWordFile = file.name.toLowerCase().endsWith('.docx');
+
+    setIsSubmitting(true);
+    try {
+      let response;
+      if (isQuestionBankMode) {
+        const importFn = isWordFile ? questionService.importWord : questionService.importExcel;
+        response = await importFn({
+          file,
+          subjectId: Number(selectedSubjectId),
+          chapterId: selectedChapterId ? Number(selectedChapterId) : null,
+          mode: 'append',
+        });
+      } else {
+        const importFn = isWordFile ? examService.importWord : examService.importExcel;
+        response = await importFn(examId, {
+          file,
+          mode: 'append',
+        });
+      }
+
+      const payload = response?.data || {};
+      onImportSuccess?.({
+        importedCount: payload.imported_count ?? 0,
+        replacedCount: payload.replaced_count ?? 0,
+        questions: payload.questions || [],
+        exam: payload.exam || null,
+        mode: 'append',
+        fileName: file.name,
+        message: response?.message,
+      });
+      onClose();
+    } catch (error) {
+      const apiErrors = error?.response?.data?.errors;
+      if (apiErrors && typeof apiErrors === 'object') {
+        const flattened = Object.values(apiErrors)
+          .flat()
+          .filter((msg) => typeof msg === 'string' && msg.trim() !== '');
+
+        if (flattened.length > 1) {
+          setUploadError(`Phát hiện ${flattened.length} lỗi dữ liệu trong file Excel. Vui lòng sửa rồi tải lại:`);
+          setRowErrors(flattened);
+        } else if (flattened.length === 1) {
+          setUploadError(flattened[0]);
+        } else {
+          setUploadError(getApiErrorMessage(error, 'Không thể nhập file Excel.'));
+        }
+      } else {
+        setUploadError(getApiErrorMessage(error, 'Không thể nhập file Excel. Vui lòng thử lại.'));
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const formatFileSize = (bytes) => {
@@ -176,9 +285,7 @@ export default function ImportExamFileModal({
             </h2>
             <div className="ee-modal-subrow">
               <span className="ee-modal-badge">{badgeText}</span>
-              <span className="ee-modal-subtext">
-                {subtitle}
-              </span>
+              <span className="ee-modal-subtext">{subtitle}</span>
             </div>
           </div>
 
@@ -195,6 +302,93 @@ export default function ImportExamFileModal({
 
         {/* 2. MODAL BODY */}
         <div className="ee-import-modal-body">
+          {/* Chọn Môn & Chương đích khi nhập vào Ngân hàng câu hỏi */}
+          {isQuestionBankMode && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: '10px',
+                padding: '10px 12px',
+                background: '#F8FAFF',
+                border: '1px solid #DCE9FF',
+                borderRadius: '10px',
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#1E293B' }}>
+                  Môn học <span style={{ color: '#DC2626' }}>*</span>
+                </label>
+                <select
+                  value={selectedSubjectId}
+                  onChange={(e) => {
+                    setSelectedSubjectId(e.target.value);
+                    setSelectedChapterId('');
+                  }}
+                  style={{
+                    width: '100%',
+                    maxWidth: '100%',
+                    minWidth: 0,
+                    boxSizing: 'border-box',
+                    height: '36px',
+                    padding: '0 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    fontSize: '13px',
+                    color: '#0B1C30',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <option value="">-- Chọn môn học --</option>
+                  {subjects.map((sub) => (
+                    <option key={sub.id} value={String(sub.id)}>
+                      {sub.code ? `${sub.code} - ${sub.name}` : sub.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#1E293B' }}>
+                  Chương
+                </label>
+                <select
+                  value={selectedChapterId}
+                  disabled={!selectedSubjectId || isLoadingChapters}
+                  onChange={(e) => setSelectedChapterId(e.target.value)}
+                  style={{
+                    width: '100%',
+                    maxWidth: '100%',
+                    minWidth: 0,
+                    boxSizing: 'border-box',
+                    height: '36px',
+                    padding: '0 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #CBD5E1',
+                    background: !selectedSubjectId ? '#F1F5F9' : '#FFFFFF',
+                    fontSize: '13px',
+                    color: '#0B1C30',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <option value="">
+                    {isLoadingChapters ? 'Đang tải chương...' : '-- Không gắn chương --'}
+                  </option>
+                  {chapters.map((ch) => (
+                    <option key={ch.id} value={String(ch.id)}>
+                      {ch.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
           {/* Vùng Dropzone tải file */}
           <div
             className={`ee-upload-dropzone ${isDragging ? 'is-dragging' : ''} ${file ? 'has-file' : ''}`}
@@ -207,7 +401,7 @@ export default function ImportExamFileModal({
               type="file"
               ref={fileInputRef}
               onChange={handleInputChange}
-              accept=".docx,.doc,.xlsx,.xls,.pdf,.txt"
+              accept=".xlsx,.xls,.docx"
               style={{ display: 'none' }}
             />
 
@@ -217,25 +411,25 @@ export default function ImportExamFileModal({
                   <IconUpload width={28} height={28} color="#0051D5" />
                 </div>
                 <h3 className="ee-dropzone-title">
-                  Kéo thả file vào đây, hoặc <span className="ee-dropzone-browse">chọn từ máy tính</span>
+                  Kéo thả file Excel / Word vào đây, hoặc{' '}
+                  <span className="ee-dropzone-browse">chọn từ máy tính</span>
                 </h3>
                 <p className="ee-dropzone-desc">
-                  Định dạng hỗ trợ: <strong>.DOCX, .DOC, .XLSX, .PDF, .TXT</strong> (Dung lượng tối đa 25MB)
+                  Định dạng hỗ trợ: <strong>.XLSX, .XLS, .DOCX</strong> theo khung mẫu chuẩn (tối đa 10MB)
                 </p>
                 <div className="ee-dropzone-tags">
-                  <span className="ee-file-tag">Word (.docx)</span>
                   <span className="ee-file-tag">Excel (.xlsx)</span>
-                  <span className="ee-file-tag">PDF</span>
+                  <span className="ee-file-tag">Word (.docx)</span>
                 </div>
               </div>
             ) : (
               <div className="ee-dropzone-file-preview" onClick={(e) => e.stopPropagation()}>
                 <div className="ee-preview-left">
                   <div className="ee-preview-file-icon">
-                    {file.name.endsWith('.xlsx') || file.name.endsWith('.xls') ? (
-                      <IconExcel width={28} height={28} color="#059669" />
-                    ) : (
+                    {file.name.toLowerCase().endsWith('.docx') ? (
                       <IconFileText width={28} height={28} color="#0051D5" />
+                    ) : (
+                      <IconExcel width={28} height={28} color="#059669" />
                     )}
                   </div>
                   <div className="ee-preview-meta">
@@ -250,6 +444,7 @@ export default function ImportExamFileModal({
                   <button
                     type="button"
                     className="ee-preview-btn-change"
+                    disabled={isSubmitting}
                     onClick={() => fileInputRef.current?.click()}
                   >
                     Đổi file khác
@@ -257,9 +452,11 @@ export default function ImportExamFileModal({
                   <button
                     type="button"
                     className="ee-preview-btn-remove"
+                    disabled={isSubmitting}
                     onClick={() => {
                       setFile(null);
-                      setAnalyzedCount(0);
+                      setUploadError(null);
+                      setRowErrors([]);
                     }}
                     title="Xóa file đã chọn"
                   >
@@ -270,75 +467,35 @@ export default function ImportExamFileModal({
             )}
           </div>
 
-          {/* Lỗi định dạng nếu có */}
+          {/* Hiển thị lỗi định dạng / lỗi chi tiết từng dòng Excel */}
           {uploadError && (
-            <div className="ee-import-error-banner">
-              <span>⚠️</span>
-              <span>{uploadError}</span>
-            </div>
-          )}
-
-          {/* Trạng thái phân tích câu hỏi */}
-          {file && (
-            <div className="ee-import-analyze-box">
-              {isAnalyzing ? (
-                <div className="ee-analyzing-state">
-                  <div className="ee-spinner" />
-                  <span>Hệ thống đang đọc và phân tích cấu trúc câu hỏi từ file...</span>
-                </div>
-              ) : (
-                <div className="ee-analyzed-success">
-                  <div className="ee-analyzed-icon">
-                    <IconCheck width={16} height={16} color="#059669" />
-                  </div>
-                  <div className="ee-analyzed-info">
-                    <strong>Đã phân tích tệp thành công!</strong>
-                    <span>
-                      Nhận diện được <strong>{analyzedCount} câu hỏi trắc nghiệm</strong> hợp lệ với đầy đủ nội dung và 4 phương án lựa chọn.
-                    </span>
-                  </div>
-                </div>
+            <div
+              className="ee-import-error-banner"
+              style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+                <span>⚠️</span>
+                <span>{uploadError}</span>
+              </div>
+              {rowErrors.length > 0 && (
+                <ul
+                  style={{
+                    margin: '4px 0 0 20px',
+                    padding: 0,
+                    maxHeight: '140px',
+                    overflowY: 'auto',
+                    width: 'calc(100% - 20px)',
+                    fontSize: '12.5px',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {rowErrors.map((msg, idx) => (
+                    <li key={idx}>{msg}</li>
+                  ))}
+                </ul>
               )}
             </div>
           )}
-
-          {/* Tùy chọn nạp câu hỏi */}
-          <div className="ee-import-options-card">
-            <h4 className="ee-import-options-title">Tùy chọn phương thức nhập:</h4>
-            <div className="ee-import-radios">
-              <label className="ee-import-radio-item">
-                <input
-                  type="radio"
-                  name="importMode"
-                  value="append"
-                  checked={importMode === 'append'}
-                  onChange={() => setImportMode('append')}
-                />
-                <div className="ee-radio-label-group">
-                  <strong>Thêm nối tiếp vào {targetName} (Khuyên dùng)</strong>
-                  <span>
-                    Giữ nguyên {currentCount} câu hỏi hiện tại và bổ sung thêm {analyzedCount || 'các'} câu hỏi mới vào danh sách.
-                  </span>
-                </div>
-              </label>
-
-              <label className="ee-import-radio-item">
-                <input
-                  type="radio"
-                  name="importMode"
-                  value="replace"
-                  checked={importMode === 'replace'}
-                  onChange={() => setImportMode('replace')}
-                />
-                <div className="ee-radio-label-group">
-                  <strong>Thay thế toàn bộ câu hỏi</strong>
-                  <span>
-                    Xóa các câu hỏi cũ và thay thế toàn bộ bằng danh sách câu hỏi mới từ file này.
-                  </span>
-                </div>
-              </label>
-            </div>
-          </div>
 
           {/* Tải file mẫu chuẩn */}
           <div className="ee-import-templates-row">
@@ -347,18 +504,28 @@ export default function ImportExamFileModal({
               <button
                 type="button"
                 className="ee-template-btn"
-                onClick={() => alert('Đang tải file Word mẫu (De_Thi_Chuan_Mau.docx)...')}
+                disabled={downloadingFormat !== null}
+                onClick={() => handleDownloadTemplate('docx')}
               >
                 <IconDownload width={12} height={12} color="#0051D5" />
-                <span>Tải file Word mẫu (.docx)</span>
+                <span>
+                  {downloadingFormat === 'docx'
+                    ? 'Đang tải Word mẫu...'
+                    : 'Tải file Word mẫu (.docx)'}
+                </span>
               </button>
               <button
                 type="button"
                 className="ee-template-btn"
-                onClick={() => alert('Đang tải file Excel mẫu (De_Thi_Chuan_Mau.xlsx)...')}
+                disabled={downloadingFormat !== null}
+                onClick={() => handleDownloadTemplate('xlsx')}
               >
                 <IconDownload width={12} height={12} color="#059669" />
-                <span>Tải file Excel mẫu (.xlsx)</span>
+                <span>
+                  {downloadingFormat === 'xlsx'
+                    ? 'Đang tải Excel mẫu...'
+                    : 'Tải file Excel mẫu (.xlsx)'}
+                </span>
               </button>
             </div>
           </div>
@@ -369,8 +536,8 @@ export default function ImportExamFileModal({
           <div className="ee-modal-footer-hint">
             <span>
               {file
-                ? `Sẵn sàng nhập ${analyzedCount} câu hỏi vào ${targetName}`
-                : 'Vui lòng chọn hoặc kéo thả file để tiếp tục'}
+                ? `Đã chọn "${file.name}" — nhấn xác nhận để đọc và lưu vào CSDL`
+                : 'Vui lòng chọn hoặc kéo thả file Excel (.xlsx) hoặc Word (.docx) để tiếp tục'}
             </span>
           </div>
 
@@ -378,6 +545,7 @@ export default function ImportExamFileModal({
             <button
               type="button"
               className="ee-modal-btn-cancel"
+              disabled={isSubmitting}
               onClick={onClose}
             >
               Hủy bỏ
@@ -386,14 +554,12 @@ export default function ImportExamFileModal({
             <button
               type="button"
               className="ee-modal-btn-submit"
-              disabled={!file || isAnalyzing || analyzedCount === 0}
+              disabled={!file || isSubmitting || (isQuestionBankMode && !selectedSubjectId)}
               onClick={handleConfirmImport}
             >
               <IconUpload width={15} height={15} color="#FFFFFF" />
               <span>
-                {isAnalyzing
-                  ? 'Đang phân tích file...'
-                  : `Xác nhận nạp ${analyzedCount > 0 ? `(${analyzedCount} câu)` : ''} vào ${targetName}`}
+                {isSubmitting ? 'Đang nhập dữ liệu...' : `Xác nhận nhập vào ${targetName}`}
               </span>
             </button>
           </div>

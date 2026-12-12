@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\TeacherDashboardService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class TeacherDashboardController extends Controller
 {
@@ -15,10 +16,10 @@ class TeacherDashboardController extends Controller
         private readonly TeacherDashboardService $teacherDashboardService
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         return $this->successResponse(
-            $this->teacherDashboardService->getOverview(),
+            $this->teacherDashboardService->getOverview($request->user()),
             'Lấy dữ liệu tổng quan giảng viên thành công.'
         );
     }

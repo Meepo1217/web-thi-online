@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { triggerBlobDownload } from './templateService';
 
 export const resultService = {
   async getSessionSummaries(params = {}) {
@@ -23,5 +24,12 @@ export const resultService = {
   async getDashboardOverview() {
     const { data } = await apiClient.get('/teacher/dashboard');
     return data;
+  },
+
+  async exportSessionExcel(sessionId) {
+    const response = await apiClient.get(`/teacher/results/sessions/${sessionId}/export-excel`, {
+      responseType: 'blob',
+    });
+    return triggerBlobDownload(response, `Bang_Diem_CaThi_${sessionId}.xlsx`);
   },
 };

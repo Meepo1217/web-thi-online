@@ -20,8 +20,8 @@ export default function TeacherHeader({
   const navigate = useNavigate();
   const { user: authUser, logout } = useAuth();
   const user = userProp || authUser || {
-    name: 'ThS. Nguyễn Văn A',
-    role: 'Giảng viên',
+    name: 'Giảng viên',
+    role: 'teacher',
   };
   return (
     <header className="teacher-header">
@@ -106,7 +106,9 @@ export default function TeacherHeader({
         >
           <div className="teacher-header__user-meta">
             <span className="teacher-header__user-name">{user.name}</span>
-            <span className="teacher-header__user-role">{user.role === 'teacher' ? 'Giảng viên' : user.role}</span>
+            <span className="teacher-header__user-role">
+              {user.role === 'teacher' ? 'Giảng viên' : user.role === 'admin' ? 'Quản trị viên' : user.role}
+            </span>
           </div>
           <div
             className="teacher-header__avatar"

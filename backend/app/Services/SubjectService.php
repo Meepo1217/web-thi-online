@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Subject;
+use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -12,13 +13,21 @@ class SubjectService extends BaseService
     /**
      * @param  array<string, mixed>  $filters
      */
-    public function paginate(array $filters = []): LengthAwarePaginator
+    public function paginate(User $actor, array $filters = []): LengthAwarePaginator
     {
         $perPage = min(max((int) ($filters['per_page'] ?? 15), 1), 100);
         $search = trim((string) ($filters['search'] ?? ''));
 
         return Subject::query()
-            ->withCount(['chapters', 'questions', 'exams'])
+            ->withCount([
+                'chapters',
+                'questions' => function ($query) use ($actor): void {
+                    $query->visibleTo($actor);
+                },
+                'exams' => function ($query) use ($actor): void {
+                    $query->visibleTo($actor);
+                },
+            ])
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($subQuery) use ($search): void {
                     $subQuery->whereLike('name', "%{$search}%")
@@ -29,13 +38,33 @@ class SubjectService extends BaseService
             ->paginate($perPage);
     }
 
-    public function getDetail(Subject $subject): Subject
+    public function getDetail(User $actor, Subject $subject): Subject
     {
         return $subject
-            ->loadCount(['chapters', 'questions', 'exams'])
+            ->loadCount([
+                'chapters',
+                'questions' => function ($query) use ($actor): void {
+                    $query->visibleTo($actor);
+                },
+                'exams' => function ($query) use ($actor): void {
+                    $query->visibleTo($actor);
+                },
+            ])
             ->load([
-                'chapters' => function ($query): void {
-                    $query->withCount(['questions', 'examCriteria'])
+                'chapters' => function ($query) use ($actor): void {
+                    $query->withCount([
+                        'questions' => function ($questionQuery) use ($actor): void {
+                            $questionQuery->visibleTo($actor);
+                        },
+                        'exams' => function ($examQuery) use ($actor): void {
+                            $examQuery->visibleTo($actor);
+                        },
+                        'examCriteria' => function ($criteriaQuery) use ($actor): void {
+                            $criteriaQuery->whereHas('exam', function ($examQuery) use ($actor): void {
+                                $examQuery->visibleTo($actor);
+                            });
+                        },
+                    ])
                         ->orderBy('order')
                         ->orderBy('id');
                 },

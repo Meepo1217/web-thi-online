@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
+import AntiCheatShield from '../../components/exam/AntiCheatShield'
+import { useAuth } from '../../context/AuthContext'
 import './take-exam.css'
 
 export default function TakeExamPage({ exam, onBack, onComplete }) {
+  const { user } = useAuth()
   const currentExam = exam || {
     room: 'LỊCH SỬ ĐẢNG',
     roomCode: 'HA5',
@@ -240,6 +243,13 @@ export default function TakeExamPage({ exam, onBack, onComplete }) {
 
   // Kết quả sau khi nộp (Figma Screen 2)
   const [isSubmitted, setIsSubmitted] = useState(false)
+
+  // Trạng thái chống gian lận trực tiếp
+  const maxViolations = currentExam.maxViolations ?? 5
+  const [antiCheatState, setAntiCheatState] = useState({
+    count: currentExam.violationCount ?? 0,
+    penaltyPercent: 0,
+  })
 
   // Timer đếm ngược mỗi giây
   useEffect(() => {
@@ -489,6 +499,28 @@ export default function TakeExamPage({ exam, onBack, onComplete }) {
         </div>
 
         <div className="exam-subheader-right">
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              fontSize: '12px',
+              fontWeight: 700,
+              background: antiCheatState.count > 0 ? '#FEF2F2' : '#EFF4FF',
+              color: antiCheatState.count > 0 ? '#DC2626' : '#0051D5',
+              border: `1px solid ${antiCheatState.count > 0 ? '#FECACA' : '#D3E4FE'}`,
+            }}
+            title="Giám sát chống gian lận đang hoạt động (chụp màn hình & chuyển tab)"
+          >
+            <span>🛡️</span>
+            <span>
+              Vi phạm: {antiCheatState.count}/{maxViolations}
+              {antiCheatState.penaltyPercent > 0 ? ` (-${antiCheatState.penaltyPercent}%)` : ''}
+            </span>
+          </div>
+
           <div className="exam-sync-status">
             <span className="exam-sync-dot"></span>
             <span>Đã lưu</span>
@@ -759,6 +791,28 @@ export default function TakeExamPage({ exam, onBack, onComplete }) {
           </div>
         </div>
       )}
+
+      {/* Lá chắn chống gian lận (chụp màn hình, chuyển tab, màn hình đen 0ms + watermark) */}
+      <AntiCheatShield
+        enabled={!isSubmitted}
+        examResultId={currentExam.resultId || null}
+        maxViolations={maxViolations}
+        initialViolations={currentExam.violationCount ?? 0}
+        penaltyMode={currentExam.violationPenaltyMode || 'proportional'}
+        autoSubmitOnViolation={currentExam.autoSubmitOnViolation ?? true}
+        fullScreenLock={Boolean(currentExam.fullScreenLock)}
+        watermark={true}
+        studentLabel={`${user?.name || 'Thí sinh'} • ${user?.student_code || user?.email || 'EDUQUIZ'}`}
+        onViolationChange={(info) => {
+          setAntiCheatState({
+            count: info.count,
+            penaltyPercent: info.penaltyPercent || 0,
+          })
+        }}
+        onForceLocked={() => {
+          handleConfirmSubmit()
+        }}
+      />
 
     </main>
   )

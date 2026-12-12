@@ -60,7 +60,7 @@ export default function ExamCard({
 
             <div className="ql-metadata-right">
               <span className="ql-author-info">
-                {exam.author} • {exam.date}
+                {[exam.author, exam.date].filter(Boolean).join(' • ')}
               </span>
             </div>
           </div>
@@ -83,6 +83,26 @@ export default function ExamCard({
             <p style={{ margin: 0, color: '#45464D', fontSize: '13.5px', lineHeight: '20px' }}>
               {exam.description}
             </p>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '16px',
+                marginTop: '10px',
+                fontSize: '13px',
+                color: '#475569',
+                fontWeight: 500,
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <IconQuestions width={13} height={13} color="#0051D5" />
+                {exam.questionCount ?? 0} câu hỏi
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <IconClock width={13} height={13} color="#0051D5" />
+                {exam.duration || '45 phút'}
+              </span>
+            </div>
           </div>
 
           {/* Footer Tags & Thống kê */}

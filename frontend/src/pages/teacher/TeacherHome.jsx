@@ -10,7 +10,6 @@ import LiveExamMonitor from '../../components/teacher/LiveExamMonitor';
 import RecentExamsTable from '../../components/teacher/RecentExamsTable';
 import UpcomingSchedule from '../../components/teacher/UpcomingSchedule';
 import RecentActivityAlerts from '../../components/teacher/RecentActivityAlerts';
-import QuickToolShortcuts from '../../components/teacher/QuickToolShortcuts';
 import { useAuth } from '../../context/AuthContext';
 import { resultService } from '../../services/resultService';
 import { examService } from '../../services/examService';
@@ -221,7 +220,6 @@ export default function TeacherHome() {
         <div className="teacher-home-grid__right">
           <UpcomingSchedule events={upcomingEvents} month={currentMonthLabel} />
           <RecentActivityAlerts logs={activityLogs} onViewAll={() => navigate('/teacher/results')} />
-          <QuickToolShortcuts />
         </div>
       </section>
     </div>

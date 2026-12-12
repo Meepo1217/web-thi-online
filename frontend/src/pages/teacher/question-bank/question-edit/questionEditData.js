@@ -15,12 +15,9 @@ export const INITIAL_EDIT_QUESTION = {
   ],
   explanation: '',
   taxonomy: {
-    subject: '',
-    subjectName: '',
-    grade: '',
-    chapter: '',
-    bloom: 'thong-hieu',
-    scoreWeight: '1',
+    subjectId: '',
+    chapterId: '',
+    difficulty: 'medium',
   },
   tags: [],
   approvalStatus: {
@@ -41,8 +38,10 @@ export const FORMAT_OPTIONS = [
   { id: 'single-choice', label: 'Trắc nghiệm 4 đáp án', iconType: 'radio' },
 ];
 
-export const BLOOM_LEVELS = [
-  { id: 'nhan-biet', label: 'Nhận biết (Dễ)' },
-  { id: 'thong-hieu', label: 'Thông hiểu (Trung bình)' },
-  { id: 'van-dung-cao', label: 'Vận dụng cao (Khó)' },
+export const DIFFICULTY_LEVELS = [
+  { id: 'easy', label: 'Dễ (Nhận biết)' },
+  { id: 'medium', label: 'Trung bình (Thông hiểu)' },
+  { id: 'hard', label: 'Khó (Vận dụng)' },
 ];
+
+export const BLOOM_LEVELS = DIFFICULTY_LEVELS;

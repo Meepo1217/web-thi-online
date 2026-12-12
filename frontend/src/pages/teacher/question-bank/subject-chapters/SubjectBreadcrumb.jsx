@@ -4,14 +4,12 @@ import { IconFolder } from '../../../../components/ui/icons';
 
 /**
  * SubjectBreadcrumb
- * Wireframe Breadcrumb & Status Tag:
- * - Điều hướng: Ngân hàng câu hỏi / Môn học / Tên môn
- * - Tag trạng thái học kỳ / phân loại bên phải
+ * Thanh điều hướng chuẩn: Ngân hàng câu hỏi / Tên môn học (hoặc Quản lý đề thi / Tên môn học)
  */
 export default function SubjectBreadcrumb({
   subjectTitle,
   statusTag,
-  rootLabel = 'Ngân hàng',
+  rootLabel = 'Ngân hàng câu hỏi',
   rootPath = '/teacher/questions',
 }) {
   return (
@@ -24,13 +22,7 @@ export default function SubjectBreadcrumb({
 
         <span className="sc-breadcrumb-sep">/</span>
 
-        <Link to={rootPath} className="sc-breadcrumb-link">
-          <span>Môn học</span>
-        </Link>
-
-        <span className="sc-breadcrumb-sep">/</span>
-
-        <span className="sc-breadcrumb-current">{subjectTitle}</span>
+        <span className="sc-breadcrumb-current">{subjectTitle || 'Chi tiết môn học'}</span>
       </nav>
 
       {statusTag && (

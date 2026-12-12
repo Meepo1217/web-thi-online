@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,6 +30,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'block_tab_switch',
     'max_violations',
     'auto_submit_on_violation',
+    'late_submit_policy',
+    'violation_penalty_mode',
     'score_publish_rule',
     'allow_review_questions',
     'allow_review_solutions',
@@ -72,5 +76,23 @@ class ExamSession extends Model
     public function results(): HasMany
     {
         return $this->hasMany(ExamResult::class);
+    }
+
+    /**
+     * @param  Builder<ExamSession>  $query
+     * @return Builder<ExamSession>
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->role === UserRole::Admin) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $subQuery) use ($user): void {
+            $subQuery->where('created_by', $user->id)
+                ->orWhereHas('exam', function (Builder $examQuery) use ($user): void {
+                    $examQuery->where('created_by', $user->id);
+                });
+        });
     }
 }

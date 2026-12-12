@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'exam_id',
     'user_id',
     'attempt_number',
+    'raw_score',
+    'penalty_percent',
     'score',
     'status',
     'started_at',
@@ -32,6 +34,8 @@ class ExamResult extends Model
     {
         return [
             'attempt_number' => 'integer',
+            'raw_score' => 'decimal:2',
+            'penalty_percent' => 'decimal:2',
             'score' => 'decimal:2',
             'started_at' => 'datetime',
             'submitted_at' => 'datetime',

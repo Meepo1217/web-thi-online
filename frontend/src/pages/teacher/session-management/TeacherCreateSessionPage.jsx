@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from '../../../shims/react-router-dom';
 import {
   IconClose,
@@ -14,10 +14,38 @@ import {
   IconFilter,
   IconShield
 } from '../../../components/ui/icons';
-import { INITIAL_EXAMS } from '../exam-management/exam-list/examListData';
+import { examService } from '../../../services/examService';
+import { sessionService } from '../../../services/sessionService';
+import { getApiErrorMessage } from '../../../services/apiClient';
 import './create-session.css';
 
-const STORAGE_KEY = 'eduquiz_teacher_sessions';
+const EXAM_STATUS_LABEL = {
+  published: 'ĐÃ XUẤT BẢN',
+  draft: 'BẢN NHÁP',
+  archived: 'LƯU TRỮ',
+};
+
+function mapApiExamForPicker(ex) {
+  return {
+    id: ex.id,
+    code: ex.code || `EX-${ex.id}`,
+    title: ex.title || 'Đề thi chưa đặt tên',
+    description: ex.description || (ex.subject?.name ? `Môn: ${ex.subject.name}` : 'Đề thi trắc nghiệm 4 đáp án'),
+    duration: `${ex.duration ?? 45} phút`,
+    durationMinutes: Number(ex.duration ?? 45),
+    questionCount: Number(ex.total_questions ?? ex.exam_questions_count ?? 0),
+    level: EXAM_STATUS_LABEL[ex.status] || 'BẢN NHÁP',
+    status: ex.status || 'draft',
+    author: ex.creator?.name || 'Giảng viên',
+    subjectName: ex.subject?.name || '',
+  };
+}
+
+function getDefaultDateTimeLocal(offsetMinutes = 0) {
+  const dt = new Date(Date.now() + offsetMinutes * 60000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
 
 export default function TeacherCreateSessionPage() {
   const navigate = useNavigate();
@@ -27,6 +55,11 @@ export default function TeacherCreateSessionPage() {
 
   // Toast notification
   const [toastMessage, setToastMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Danh sách đề thi thật từ API Quản lý đề thi
+  const [availableExams, setAvailableExams] = useState([]);
+  const [isLoadingExams, setIsLoadingExams] = useState(true);
 
   // Modal chọn đề thi từ Quản lý đề thi
   const [isExamPickerOpen, setIsExamPickerOpen] = useState(false);
@@ -35,40 +68,42 @@ export default function TeacherCreateSessionPage() {
   // Modal preview
   const [showPreviewModal, setShowPreviewModal] = useState(false);
 
-  // Đề thi được chọn từ Quản lý đề thi (mặc định lấy đề đầu tiên)
-  const [selectedExam, setSelectedExam] = useState(INITIAL_EXAMS[0]);
+  // Đề thi được chọn từ Quản lý đề thi
+  const [selectedExam, setSelectedExam] = useState(null);
 
   // Form State - Tab 1 (General Info)
   const [generalInfo, setGeneralInfo] = useState({
-    title: INITIAL_EXAMS[0]?.title || 'Kiểm tra chuyên đề: Lập trình Web với React & Laravel',
+    title: '',
     room: 'HA6 - P.305',
     department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-    pinCode: '6868',
+    pinCode: String(Math.floor(100000 + Math.random() * 900000)),
     mode: 'Trực tuyến',
     sessionType: 'official' // 'official' (Kỳ thi chính thức) | 'practice' (Khảo sát & Thi thử)
   });
 
   // Form State - Tab 2 (Timing & Advanced)
   const [timing, setTiming] = useState({
-    duration: INITIAL_EXAMS[0]?.questionCount === 50 ? 90 : 45,
-    isUnlimitedTime: false, // true khi là Thi thử và chọn không giới hạn thời gian
-    questionsCount: INITIAL_EXAMS[0]?.questionCount || 40,
+    duration: 45,
+    isUnlimitedTime: false,
+    questionsCount: 0,
     autoSubmit: true,
-    startTime: '2026-06-15T08:00',
-    endTime: '2026-06-15T11:30',
-    isUnlimitedEndTime: false, // true khi không giới hạn thời gian kết thúc ca thi
+    startTime: getDefaultDateTimeLocal(0),
+    endTime: getDefaultDateTimeLocal(120),
+    isUnlimitedEndTime: false,
     allowRetake: true,
     maxAttempts: 1
   });
 
-  // Form State - Tab 2 (Anti-Cheating) - Đã bỏ camera AI Proctoring
+  // Form State - Tab 2 (Anti-Cheating & Quy chế chấm điểm phạt)
   const [security, setSecurity] = useState({
     fullScreenLock: true,
     blockTabSwitch: true,
     shuffleQuestions: true,
-    periodicSnapshot: true,
+    periodicSnapshot: false,
     limitViolations: true,
-    maxViolations: 3
+    maxViolations: 5,
+    lateSubmitPolicy: 'auto_submit', // 'auto_submit' | 'zero_score'
+    violationPenaltyMode: 'proportional', // 'proportional' | 'zero_on_limit' | 'zero_any' | 'none'
   });
 
   // Form State - Tab 2 (Result Visibility & Review)
@@ -78,9 +113,50 @@ export default function TeacherCreateSessionPage() {
     allowReviewSolutions: true
   });
 
+  // Tải danh sách đề thi thật từ API
+  useEffect(() => {
+    let active = true;
+    setIsLoadingExams(true);
+
+    examService
+      .getExams({ per_page: 100 })
+      .then((res) => {
+        if (!active) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        const mapped = rows.map(mapApiExamForPicker);
+        setAvailableExams(mapped);
+
+        const defaultExam = mapped.find((ex) => ex.questionCount > 0) || mapped[0] || null;
+        if (defaultExam) {
+          setSelectedExam(defaultExam);
+          setGeneralInfo((prev) => ({
+            ...prev,
+            title: prev.title || defaultExam.title,
+          }));
+          setTiming((prev) => ({
+            ...prev,
+            duration: defaultExam.durationMinutes || 45,
+            questionsCount: defaultExam.questionCount || 0,
+          }));
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setToastMessage(getApiErrorMessage(err, 'Không thể tải danh sách đề thi từ máy chủ.'));
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingExams(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const showToast = (msg) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 3000);
+    setTimeout(() => setToastMessage(''), 3500);
   };
 
   // Xử lý chọn đề thi từ Quản lý đề thi
@@ -91,65 +167,90 @@ export default function TeacherCreateSessionPage() {
       title: exam.title
     }));
 
-    // Tự động phân tích và đồng bộ thời lượng thi & số câu hỏi
-    const parsedDuration = parseInt(exam.duration, 10) || 45;
+    const parsedDuration = exam.durationMinutes || parseInt(exam.duration, 10) || 45;
     setTiming(prev => ({
       ...prev,
       duration: parsedDuration,
-      questionsCount: exam.questionCount || 40
+      questionsCount: exam.questionCount || 0
     }));
 
     setIsExamPickerOpen(false);
     showToast(`Đã chọn đề thi: "${exam.title}" và đồng bộ thời lượng!`);
   };
 
-  // Lọc danh sách đề thi trong Modal picker
-  const filteredExams = INITIAL_EXAMS.filter(ex => {
+  // Lọc danh sách đề thi thật trong Modal picker
+  const filteredExams = availableExams.filter(ex => {
     if (!examSearchTerm.trim()) return true;
     const q = examSearchTerm.toLowerCase();
-    return ex.title.toLowerCase().includes(q) || ex.code.toLowerCase().includes(q) || ex.author.toLowerCase().includes(q);
+    return (
+      ex.title.toLowerCase().includes(q) ||
+      ex.code.toLowerCase().includes(q) ||
+      ex.author.toLowerCase().includes(q) ||
+      ex.subjectName.toLowerCase().includes(q)
+    );
   });
 
-  // Lưu nháp
-  const handleSaveDraft = () => {
-    const draftSession = {
-      id: `SES-DRAFT-${Date.now().toString().slice(-4)}`,
-      title: generalInfo.title || 'Ca thi chưa đặt tên',
-      room: generalInfo.room || 'Phòng chờ',
-      department: generalInfo.department,
-      statusTime: 'BẢN NHÁP',
-      date: new Date().toLocaleDateString('vi-VN'),
-      duration: timing.isUnlimitedTime ? 'Không giới hạn' : `${timing.duration} phút`,
-      isUnlimitedTime: timing.isUnlimitedTime,
-      sessionType: generalInfo.sessionType,
-      questions: `${timing.questionsCount} câu`,
-      studentsCount: '45 thí sinh',
-      submittedCount: 0,
-      activeStudents: 0,
-      invigilator: 'ThS. Nguyễn Văn A',
-      mode: generalInfo.mode,
-      category: 'draft',
-      pinCode: generalInfo.pinCode,
-      allowedClasses: ['12A1'],
-      selectedExamId: selectedExam?.id,
-      timing,
-      security,
-      resultVisibility
-    };
+  const buildSessionPayload = (explicitStatus = null) => ({
+    exam_id: selectedExam?.id,
+    title: generalInfo.title.trim(),
+    room: generalInfo.room.trim() || null,
+    department: generalInfo.department.trim() || null,
+    session_type: generalInfo.sessionType || 'official',
+    visibility: generalInfo.pinCode.trim() ? 'pin' : 'public',
+    access_code: generalInfo.pinCode.trim() || null,
+    duration: Number(timing.duration) || 45,
+    is_unlimited_time: Boolean(timing.isUnlimitedTime),
+    start_time: timing.startTime || null,
+    end_time: timing.isUnlimitedEndTime ? null : (timing.endTime || null),
+    max_attempts: timing.allowRetake ? Math.max(1, Number(timing.maxAttempts) || 1) : 1,
+    shuffle_questions: Boolean(security.shuffleQuestions),
+    shuffle_answers: Boolean(security.shuffleQuestions),
+    full_screen_lock: Boolean(security.fullScreenLock),
+    block_tab_switch: Boolean(security.blockTabSwitch),
+    max_violations: security.limitViolations ? Math.max(1, Number(security.maxViolations) || 5) : 0,
+    auto_submit_on_violation: Boolean(security.limitViolations),
+    late_submit_policy: security.lateSubmitPolicy || 'auto_submit',
+    violation_penalty_mode: security.violationPenaltyMode || 'proportional',
+    score_publish_rule: resultVisibility.scorePublishRule || 'after_session',
+    allow_review_questions: Boolean(resultVisibility.allowReviewQuestions),
+    allow_review_solutions: Boolean(resultVisibility.allowReviewSolutions),
+    ...(explicitStatus ? { status: explicitStatus } : {}),
+  });
 
-    try {
-      const existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([draftSession, ...existing]));
-    } catch {
-      // ignore
+  // Lưu bản nháp lên API thật
+  const handleSaveDraft = async () => {
+    if (!selectedExam?.id) {
+      setActiveTab(1);
+      showToast('Vui lòng chọn một đề thi từ Quản lý đề thi trước khi lưu!');
+      return;
+    }
+    if (!generalInfo.title.trim()) {
+      setActiveTab(1);
+      showToast('Vui lòng nhập tên ca thi!');
+      return;
     }
 
-    showToast('Đã lưu bản nháp ca thi thành công!');
+    setIsSubmitting(true);
+    try {
+      await sessionService.createSession(buildSessionPayload('draft'));
+      showToast('Đã lưu bản nháp ca thi lên hệ thống!');
+      setTimeout(() => navigate('/teacher/sessions'), 700);
+    } catch (error) {
+      showToast(getApiErrorMessage(error, 'Không thể lưu bản nháp ca thi.'));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  // Xuất bản ca thi mới
-  const handlePublish = (e) => {
+  // Xuất bản ca thi mới lên API thật
+  const handlePublish = async (e) => {
     if (e) e.preventDefault();
+
+    if (!selectedExam?.id) {
+      setActiveTab(1);
+      showToast('Vui lòng chọn một đề thi từ Quản lý đề thi!');
+      return;
+    }
 
     if (!generalInfo.title.trim() || !generalInfo.room.trim()) {
       setActiveTab(1);
@@ -157,42 +258,16 @@ export default function TeacherCreateSessionPage() {
       return;
     }
 
-    const newSession = {
-      id: `SES-${Date.now().toString().slice(-4)}`,
-      title: generalInfo.title,
-      room: generalInfo.room,
-      department: generalInfo.department,
-      shift: 'CA 1',
-      statusTime: `BẮT ĐẦU: ${timing.startTime.split('T')[1] || '08:00'}`,
-      date: new Date(timing.startTime).toLocaleDateString('vi-VN') || new Date().toLocaleDateString('vi-VN'),
-      duration: timing.isUnlimitedTime ? 'Không giới hạn' : `${timing.duration} phút`,
-      isUnlimitedTime: timing.isUnlimitedTime,
-      sessionType: generalInfo.sessionType,
-      questions: `${timing.questionsCount} câu`,
-      studentsCount: '45 thí sinh',
-      submittedCount: 0,
-      activeStudents: 0,
-      invigilator: 'ThS. Nguyễn Văn A',
-      mode: generalInfo.mode,
-      category: 'upcoming',
-      pinCode: generalInfo.pinCode,
-      allowedClasses: ['12A1'],
-      school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-      selectedExamId: selectedExam?.id,
-      timing,
-      security,
-      resultVisibility
-    };
-
+    setIsSubmitting(true);
     try {
-      const existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([newSession, ...existing]));
-    } catch {
-      // ignore
+      await sessionService.createSession(buildSessionPayload());
+      showToast('Đã tạo và xuất bản ca thi thành công!');
+      setTimeout(() => navigate('/teacher/sessions'), 600);
+    } catch (error) {
+      showToast(getApiErrorMessage(error, 'Không thể tạo ca thi mới.'));
+    } finally {
+      setIsSubmitting(false);
     }
-
-    // Điều hướng về danh sách ca thi
-    navigate('/teacher/sessions');
   };
 
   return (
@@ -334,7 +409,7 @@ export default function TeacherCreateSessionPage() {
                     textDecoration: 'underline'
                   }}
                 >
-                  Xem danh sách đề thi ({INITIAL_EXAMS.length})
+                  Xem danh sách đề thi ({availableExams.length})
                 </button>
               </div>
 
@@ -870,9 +945,13 @@ export default function TeacherCreateSessionPage() {
                     <input
                       type="number"
                       min="1"
-                      max="10"
+                      max="20"
                       value={security.maxViolations}
-                      onChange={(e) => setSecurity({ ...security, maxViolations: Number(e.target.value) })}
+                      onChange={(e) => setSecurity({ ...security, maxViolations: e.target.value === '' ? '' : Number(e.target.value) })}
+                      onBlur={() => {
+                        const n = Number(security.maxViolations);
+                        setSecurity({ ...security, maxViolations: !n || n < 1 ? 5 : Math.min(20, n) });
+                      }}
                       style={{
                         width: '54px',
                         height: '32px',
@@ -890,6 +969,64 @@ export default function TeacherCreateSessionPage() {
                       onChange={(e) => setSecurity({ ...security, limitViolations: e.target.checked })}
                     />
                   </div>
+                </div>
+
+                {/* Option 6: Luật xử lý điểm khi vi phạm chống gian lận */}
+                <div className="cs-security-item">
+                  <div className="cs-security-left">
+                    <div className="cs-sec-content">
+                      <div className="cs-sec-title-row">
+                        <span className="cs-sec-title">Cách trừ điểm khi có vi phạm</span>
+                      </div>
+                      <span className="cs-sec-desc">Chọn trừ % theo tỷ lệ vi phạm (VD: 2/5 trừ 40%) hoặc cho 0 điểm luôn.</span>
+                    </div>
+                  </div>
+                  <select
+                    value={security.violationPenaltyMode}
+                    onChange={(e) => setSecurity({ ...security, violationPenaltyMode: e.target.value })}
+                    style={{
+                      height: '34px',
+                      padding: '0 10px',
+                      borderRadius: '6px',
+                      border: '1px solid #CBD5E1',
+                      fontSize: '13px',
+                      background: '#FFFFFF',
+                      minWidth: '200px',
+                    }}
+                  >
+                    <option value="proportional">Trừ % theo tỷ lệ vi phạm (VD: 2/5 = -40%)</option>
+                    <option value="zero_on_limit">Chạm ngưỡng tối đa → 0 điểm luôn</option>
+                    <option value="zero_any">Vi phạm từ 1 lần → 0 điểm luôn</option>
+                    <option value="none">Không trừ điểm (chỉ ghi log)</option>
+                  </select>
+                </div>
+
+                {/* Option 7: Luật xử lý khi hết giờ chưa bấm nộp */}
+                <div className="cs-security-item">
+                  <div className="cs-security-left">
+                    <div className="cs-sec-content">
+                      <div className="cs-sec-title-row">
+                        <span className="cs-sec-title">Xử lý khi hết giờ chưa nộp bài</span>
+                      </div>
+                      <span className="cs-sec-desc">Tự động thu bài chấm những câu đã chọn hoặc gán 0 điểm nếu nộp muộn.</span>
+                    </div>
+                  </div>
+                  <select
+                    value={security.lateSubmitPolicy}
+                    onChange={(e) => setSecurity({ ...security, lateSubmitPolicy: e.target.value })}
+                    style={{
+                      height: '34px',
+                      padding: '0 10px',
+                      borderRadius: '6px',
+                      border: '1px solid #CBD5E1',
+                      fontSize: '13px',
+                      background: '#FFFFFF',
+                      minWidth: '200px',
+                    }}
+                  >
+                    <option value="auto_submit">Tự động thu bài & chấm câu đã làm</option>
+                    <option value="zero_score">Không nộp đúng giờ → 0 điểm luôn</option>
+                  </select>
                 </div>
 
               </div>
@@ -1073,9 +1210,15 @@ export default function TeacherCreateSessionPage() {
 
             {/* List Exams */}
             <div style={{ padding: '16px 24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {filteredExams.length === 0 ? (
+              {isLoadingExams ? (
                 <div style={{ textAlign: 'center', padding: '32px', color: '#64748B' }}>
-                  Không tìm thấy đề thi nào phù hợp với từ khóa.
+                  Đang tải danh sách đề thi từ hệ thống...
+                </div>
+              ) : filteredExams.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '32px', color: '#64748B' }}>
+                  {availableExams.length === 0
+                    ? 'Bạn chưa có đề thi nào trong Quản lý đề thi. Hãy tạo hoặc trộn đề trước.'
+                    : 'Không tìm thấy đề thi nào phù hợp với từ khóa.'}
                 </div>
               ) : (
                 filteredExams.map((exam) => {

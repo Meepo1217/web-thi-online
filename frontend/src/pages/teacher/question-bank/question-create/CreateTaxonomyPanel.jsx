@@ -1,27 +1,23 @@
 import React from 'react';
 import { IconFolder } from '../../../../components/ui/icons';
-import {
-  SUBJECT_OPTIONS,
-  GRADE_OPTIONS,
-  CHAPTER_OPTIONS,
-  LESSON_OPTIONS,
-  BLOOM_LEVELS,
-} from './questionCreateData';
+import { DIFFICULTY_LEVELS } from './questionCreateData';
 
 /**
- * CreateTaxonomyPanel - Cột phải: Card A - Phân loại học thuật (Taxonomy & Knowledge Matrix)
+ * CreateTaxonomyPanel - Cột phải: Phân loại học thuật (Môn học, Chương, Mức độ)
+ * Dùng chung cho Tạo mới, Chỉnh sửa và Chi tiết (readOnly).
  */
-export default function CreateTaxonomyPanel({ taxonomy, onChangeTaxonomy }) {
-  const currentChapters = CHAPTER_OPTIONS[taxonomy.subject] || CHAPTER_OPTIONS.math || [];
-  const currentLessons = LESSON_OPTIONS[taxonomy.chapter] || LESSON_OPTIONS.chapter1 || [];
-
-  const handleFieldChange = (field, value) => {
-    onChangeTaxonomy((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
-  };
-
+export default function CreateTaxonomyPanel({
+  taxonomy,
+  subjects = [],
+  chapters = [],
+  loadingSubjects = false,
+  loadingChapters = false,
+  onSelectSubject,
+  onSelectChapter,
+  onSelectDifficulty,
+  readOnly = false,
+  readOnlyLabels = null,
+}) {
   return (
     <div className="qc-card qc-taxonomy-card">
       {/* 1. Card Header */}
@@ -32,7 +28,7 @@ export default function CreateTaxonomyPanel({ taxonomy, onChangeTaxonomy }) {
           </span>
           <h2 className="qc-card-title">Phân loại học thuật</h2>
         </div>
-        <span className="qc-required-badge">Bắt buộc</span>
+        {!readOnly && <span className="qc-required-badge">Bắt buộc</span>}
       </div>
 
       {/* 2. Form Fields */}
@@ -43,110 +39,111 @@ export default function CreateTaxonomyPanel({ taxonomy, onChangeTaxonomy }) {
             Môn học
           </label>
           <div className="qc-select-box">
-            <select
-              id="qc-subject-select"
-              className="qc-select"
-              value={taxonomy.subject}
-              onChange={(e) => handleFieldChange('subject', e.target.value)}
-            >
-              <option value="">-- Chọn môn học --</option>
-              {SUBJECT_OPTIONS.map((sub) => (
-                <option key={sub.value} value={sub.value}>
-                  {sub.label}
-                </option>
-              ))}
-            </select>
-            <span className="qc-select-arrow" aria-hidden="true" />
+            {readOnly ? (
+              <div
+                className="qc-select"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  background: '#F8FAFF',
+                  color: '#0B1C30',
+                  cursor: 'default',
+                }}
+              >
+                {readOnlyLabels?.subject || 'Chưa phân môn'}
+              </div>
+            ) : (
+              <>
+                <select
+                  id="qc-subject-select"
+                  className="qc-select"
+                  value={taxonomy.subjectId}
+                  disabled={loadingSubjects}
+                  onChange={(e) => onSelectSubject && onSelectSubject(e.target.value)}
+                >
+                  <option value="">
+                    {loadingSubjects ? 'Đang tải danh sách môn học...' : '-- Chọn môn học --'}
+                  </option>
+                  {subjects.map((sub) => (
+                    <option key={sub.id} value={String(sub.id)}>
+                      {sub.code ? `${sub.code} - ${sub.name}` : sub.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="qc-select-arrow" aria-hidden="true" />
+              </>
+            )}
           </div>
         </div>
 
-        {/* Field 2: Khối lớp & Chương trình */}
-        <div className="qc-form-field">
-          <label className="qc-field-label" htmlFor="qc-grade-select">
-            Khối lớp & Chương trình
-          </label>
-          <div className="qc-select-box">
-            <select
-              id="qc-grade-select"
-              className="qc-select"
-              value={taxonomy.grade}
-              onChange={(e) => handleFieldChange('grade', e.target.value)}
-            >
-              <option value="">-- Chọn khối lớp --</option>
-              {GRADE_OPTIONS.map((gr) => (
-                <option key={gr.value} value={gr.value}>
-                  {gr.label}
-                </option>
-              ))}
-            </select>
-            <span className="qc-select-arrow" aria-hidden="true" />
-          </div>
-        </div>
-
-        {/* Field 3: Chuyên đề / Chương */}
+        {/* Field 2: Chuyên đề / Chương */}
         <div className="qc-form-field">
           <label className="qc-field-label" htmlFor="qc-chapter-select">
             Chuyên đề / Chương
           </label>
           <div className="qc-select-box">
-            <select
-              id="qc-chapter-select"
-              className="qc-select"
-              value={taxonomy.chapter}
-              onChange={(e) => handleFieldChange('chapter', e.target.value)}
-            >
-              <option value="">-- Chọn chuyên đề / chương --</option>
-              {currentChapters.map((ch) => (
-                <option key={ch.value} value={ch.value}>
-                  {ch.label}
-                </option>
-              ))}
-            </select>
-            <span className="qc-select-arrow" aria-hidden="true" />
+            {readOnly ? (
+              <div
+                className="qc-select"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  background: '#F8FAFF',
+                  color: '#0B1C30',
+                  cursor: 'default',
+                }}
+              >
+                {readOnlyLabels?.chapter || 'Không phân chương'}
+              </div>
+            ) : (
+              <>
+                <select
+                  id="qc-chapter-select"
+                  className="qc-select"
+                  value={taxonomy.chapterId}
+                  disabled={!taxonomy.subjectId || loadingChapters}
+                  onChange={(e) => onSelectChapter && onSelectChapter(e.target.value)}
+                >
+                  <option value="">
+                    {!taxonomy.subjectId
+                      ? '-- Vui lòng chọn môn học trước --'
+                      : loadingChapters
+                        ? 'Đang tải danh sách chương...'
+                        : chapters.length === 0
+                          ? '-- Môn học chưa có chương --'
+                          : '-- Không phân chương --'}
+                  </option>
+                  {chapters.map((ch) => (
+                    <option key={ch.id} value={String(ch.id)}>
+                      {ch.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="qc-select-arrow" aria-hidden="true" />
+              </>
+            )}
           </div>
         </div>
 
-        {/* Field 4: Bài học cụ thể */}
-        <div className="qc-form-field">
-          <label className="qc-field-label" htmlFor="qc-lesson-select">
-            Bài học cụ thể
-          </label>
-          <div className="qc-select-box">
-            <select
-              id="qc-lesson-select"
-              className="qc-select"
-              value={taxonomy.lesson}
-              onChange={(e) => handleFieldChange('lesson', e.target.value)}
-            >
-              <option value="">-- Chọn bài học cụ thể --</option>
-              {currentLessons.map((les) => (
-                <option key={les.value} value={les.value}>
-                  {les.label}
-                </option>
-              ))}
-            </select>
-            <span className="qc-select-arrow" aria-hidden="true" />
-          </div>
-        </div>
-
-        {/* Field 5: Mức độ nhận thức (Bloom Cognitive Level) */}
+        {/* Field 3: Mức độ */}
         <div className="qc-bloom-section">
           <div className="qc-bloom-header">
-            <label className="qc-field-label">Mức độ nhận thức</label>
-            <span className="qc-bloom-tag">Thang Bloom</span>
+            <label className="qc-field-label">Mức độ</label>
           </div>
 
           <div className="qc-bloom-grid">
-            {BLOOM_LEVELS.map((bloom) => {
-              const isSelected = taxonomy.bloomLevel === bloom.id;
+            {DIFFICULTY_LEVELS.map((level) => {
+              const isSelected = taxonomy.difficulty === level.id;
               return (
                 <button
-                  key={bloom.id}
+                  key={level.id}
                   type="button"
+                  disabled={readOnly}
                   className={`qc-bloom-btn ${isSelected ? 'qc-bloom-btn--active' : ''}`}
-                  onClick={() => handleFieldChange('bloomLevel', bloom.id)}
+                  style={readOnly ? { cursor: 'default', opacity: isSelected ? 1 : 0.55 } : undefined}
+                  onClick={() => !readOnly && onSelectDifficulty && onSelectDifficulty(level.id)}
                 >
-                  {bloom.label}
+                  {level.label}
                 </button>
               );
             })}

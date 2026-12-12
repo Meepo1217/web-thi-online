@@ -9,34 +9,46 @@ use App\Models\User;
 
 class ExamPolicy
 {
-    private function canManage(User $user): bool
+    public function before(User $user, string $ability): ?bool
+    {
+        if ($user->status === UserStatus::Active && $user->role === UserRole::Admin) {
+            return true;
+        }
+
+        return null;
+    }
+
+    private function isActiveTeacher(User $user): bool
     {
         return $user->status === UserStatus::Active
-            && in_array($user->role, [UserRole::Admin, UserRole::Teacher], true);
+            && $user->role === UserRole::Teacher;
     }
 
     public function viewAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->isActiveTeacher($user);
     }
 
     public function view(User $user, Exam $exam): bool
     {
-        return $this->canManage($user);
+        return $this->isActiveTeacher($user)
+            && $exam->created_by === $user->id;
     }
 
     public function create(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->isActiveTeacher($user);
     }
 
     public function update(User $user, Exam $exam): bool
     {
-        return $this->canManage($user);
+        return $this->isActiveTeacher($user)
+            && $exam->created_by === $user->id;
     }
 
     public function delete(User $user, Exam $exam): bool
     {
-        return $this->canManage($user);
+        return $this->isActiveTeacher($user)
+            && $exam->created_by === $user->id;
     }
 }

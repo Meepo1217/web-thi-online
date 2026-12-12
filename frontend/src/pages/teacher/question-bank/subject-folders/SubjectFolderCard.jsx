@@ -19,9 +19,6 @@ export default function SubjectFolderCard({
     title,
     description,
     totalQuestions,
-    authorInitial,
-    authorBg,
-    authorName,
     accentColor,
     badgeBg,
     badgeColor,
@@ -91,18 +88,8 @@ export default function SubjectFolderCard({
           </div>
         </div>
 
-        {/* Footer: Author/Team + Action Link */}
-        <div className="qb-folder-footer">
-          <div className="qb-folder-author">
-            <div
-              className="qb-author-avatar"
-              style={{ backgroundColor: authorBg }}
-            >
-              {authorInitial}
-            </div>
-            <span className="qb-author-name">{authorName}</span>
-          </div>
-
+        {/* Footer: Action Link */}
+        <div className="qb-folder-footer" style={{ justifyContent: 'flex-end' }}>
           <button
             type="button"
             className="qb-folder-open-link"

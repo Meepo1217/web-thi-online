@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { triggerBlobDownload } from './templateService';
 
 export const examService = {
   async getExams(params = {}) {
@@ -46,5 +47,47 @@ export const examService = {
   async autoGenerateExam(payload) {
     const { data } = await apiClient.post('/teacher/exams/auto-generate', payload);
     return data;
+  },
+
+  async importExcel(examId, { file, chapterId = null, mode = 'append' }) {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (chapterId !== null && chapterId !== undefined && chapterId !== '') {
+      formData.append('chapter_id', String(chapterId));
+    }
+    formData.append('mode', mode);
+    const { data } = await apiClient.post(`/teacher/exams/${examId}/import-excel`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+
+  async importWord(examId, { file, chapterId = null, mode = 'append' }) {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (chapterId !== null && chapterId !== undefined && chapterId !== '') {
+      formData.append('chapter_id', String(chapterId));
+    }
+    formData.append('mode', mode);
+    const { data } = await apiClient.post(`/teacher/exams/${examId}/import-word`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+
+  async exportWord(examId, params = {}) {
+    const response = await apiClient.get(`/teacher/exams/${examId}/export-word`, {
+      params,
+      responseType: 'blob',
+    });
+    return triggerBlobDownload(response, `De_Thi_${examId}.docx`);
+  },
+
+  async exportExcel(examId, params = {}) {
+    const response = await apiClient.get(`/teacher/exams/${examId}/export-excel`, {
+      params,
+      responseType: 'blob',
+    });
+    return triggerBlobDownload(response, `De_Thi_${examId}.xlsx`);
   },
 };

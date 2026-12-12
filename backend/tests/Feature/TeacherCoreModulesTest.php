@@ -157,7 +157,7 @@ class TeacherCoreModulesTest extends TestCase
         $this->postJson('/api/v1/teacher/questions/upload-image', [
             'image' => UploadedFile::fake()->createWithContent('diagram.png', $pngContent),
         ])->assertStatus(201)
-            ->assertJsonStructure(['success', 'message', 'data' => ['path', 'url']]);
+            ->assertJsonStructure(['success', 'message', 'data' => ['path', 'url', 'markdown', 'original_name', 'size']]);
 
         // List & detail & update
         $this->getJson("/api/v1/teacher/questions?subject_id={$subject->id}&difficulty=easy")
@@ -180,6 +180,85 @@ class TeacherCoreModulesTest extends TestCase
             'ids' => [$questionId],
         ])->assertStatus(200)
             ->assertJsonPath('data.deleted_count', 1);
+    }
+
+    public function test_teacher_can_create_rich_text_math_question_and_manage_uploaded_image(): void
+    {
+        $this->actingAsTeacher();
+        Storage::fake('public');
+
+        $subject = Subject::create(['code' => 'MTH12', 'name' => 'Toan hoc 12']);
+        $chapter = Chapter::create(['subject_id' => $subject->id, 'name' => 'Khao sat ham so', 'order' => 1]);
+        $pngContent = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+
+        $richContent = implode("\n", [
+            '**Cho hàm số** *f(x)* = x^{2} + x_{1} với a < b và ∀x ∈ ℝ, <u onclick="alert(1)">tìm nghiệm</u> ~~sai~~:',
+            'Công thức: \\frac{-b \\pm \\sqrt{\\Delta}}{2a}',
+            '| x | f(x) |',
+            '|---|---|',
+            '| 0 | 1 |',
+            '```python',
+            'print(1 < 2)',
+            '```',
+            '<script>alert("xss")</script>',
+        ]);
+
+        // Create question with multipart image_file and JSON answers
+        $created = $this->post('/api/v1/teacher/questions', [
+            'subject_id' => $subject->id,
+            'chapter_id' => $chapter->id,
+            'content' => $richContent,
+            'difficulty' => 'hard',
+            'explanation' => 'Dùng công thức \\frac{a}{b}<script>bad()</script>',
+            'image_file' => UploadedFile::fake()->createWithContent('graph-1.png', $pngContent),
+            'answers' => json_encode($this->fourValidAnswers()),
+        ], ['Accept' => 'application/json']);
+
+        $created->assertStatus(201);
+
+        $questionId = $created->json('data.id');
+        $savedContent = $created->json('data.content');
+        $firstImagePath = $created->json('data.image');
+        $firstImageUrl = $created->json('data.image_url');
+
+        $this->assertStringContainsString('**Cho hàm số**', $savedContent);
+        $this->assertStringContainsString('x^{2}', $savedContent);
+        $this->assertStringContainsString('x_{1}', $savedContent);
+        $this->assertStringContainsString('a < b', $savedContent);
+        $this->assertStringContainsString('∀x ∈ ℝ', $savedContent);
+        $this->assertStringContainsString('<u>tìm nghiệm</u>', $savedContent);
+        $this->assertStringContainsString('\\frac{-b \\pm \\sqrt{\\Delta}}{2a}', $savedContent);
+        $this->assertStringContainsString('| x | f(x) |', $savedContent);
+        $this->assertStringContainsString('```python', $savedContent);
+        $this->assertStringNotContainsString('<script>', $savedContent);
+        $this->assertStringNotContainsString('onclick=', $savedContent);
+        $this->assertSame('Dùng công thức \\frac{a}{b}', $created->json('data.explanation'));
+
+        $this->assertNotNull($firstImagePath);
+        $this->assertStringEndsWith('/storage/'.$firstImagePath, (string) $firstImageUrl);
+        Storage::disk('public')->assertExists($firstImagePath);
+
+        // Replace image with a new uploaded file
+        $updated = $this->post("/api/v1/teacher/questions/{$questionId}", [
+            '_method' => 'PUT',
+            'image_file' => UploadedFile::fake()->createWithContent('graph-2.png', $pngContent),
+        ], ['Accept' => 'application/json']);
+
+        $updated->assertStatus(200);
+        $secondImagePath = $updated->json('data.image');
+
+        $this->assertNotSame($firstImagePath, $secondImagePath);
+        Storage::disk('public')->assertMissing($firstImagePath);
+        Storage::disk('public')->assertExists($secondImagePath);
+
+        // Remove image explicitly
+        $this->putJson("/api/v1/teacher/questions/{$questionId}", [
+            'remove_image' => true,
+        ])->assertStatus(200)
+            ->assertJsonPath('data.image', null)
+            ->assertJsonPath('data.image_url', null);
+
+        Storage::disk('public')->assertMissing($secondImagePath);
     }
 
     public function test_teacher_can_manage_exams_criteria_and_auto_generate(): void
@@ -355,5 +434,257 @@ class TeacherCoreModulesTest extends TestCase
             ->assertJsonPath('data.kpi.questions_count', 1)
             ->assertJsonPath('data.kpi.total_violations_count', 1)
             ->assertJsonPath('data.questions_by_difficulty.medium', 1);
+    }
+
+    public function test_teacher_only_sees_and_manages_own_data_while_admin_can_manage_all(): void
+    {
+        $teacherA = User::factory()->create([
+            'role' => UserRole::Teacher->value,
+            'status' => UserStatus::Active->value,
+            'student_code' => null,
+        ]);
+        $teacherB = User::factory()->create([
+            'role' => UserRole::Teacher->value,
+            'status' => UserStatus::Active->value,
+            'student_code' => null,
+        ]);
+        $admin = User::factory()->create([
+            'role' => UserRole::Admin->value,
+            'status' => UserStatus::Active->value,
+            'student_code' => null,
+        ]);
+        $student = User::factory()->create([
+            'role' => UserRole::Student->value,
+            'status' => UserStatus::Active->value,
+        ]);
+
+        $subject = Subject::create(['code' => 'SEC101', 'name' => 'An toan thong tin']);
+        $chapter = Chapter::create(['subject_id' => $subject->id, 'name' => 'Chuong 1', 'order' => 1]);
+
+        $questionA = Question::create([
+            'subject_id' => $subject->id,
+            'chapter_id' => $chapter->id,
+            'content' => 'Cau hoi cua Teacher A',
+            'type' => 'single_choice',
+            'difficulty' => 'easy',
+            'created_by' => $teacherA->id,
+            'status' => 'active',
+        ]);
+        $questionB = Question::create([
+            'subject_id' => $subject->id,
+            'chapter_id' => $chapter->id,
+            'content' => 'Cau hoi cua Teacher B',
+            'type' => 'single_choice',
+            'difficulty' => 'medium',
+            'created_by' => $teacherB->id,
+            'status' => 'active',
+        ]);
+
+        foreach ([$questionA, $questionB] as $q) {
+            foreach ($this->fourValidAnswers() as $ans) {
+                $q->answers()->create($ans);
+            }
+        }
+
+        $examA = Exam::create([
+            'subject_id' => $subject->id,
+            'code' => 'EX-A-01',
+            'title' => 'De thi Teacher A',
+            'duration' => 30,
+            'total_questions' => 0,
+            'pass_score' => 5.00,
+            'status' => 'draft',
+            'created_by' => $teacherA->id,
+        ]);
+        $examB = Exam::create([
+            'subject_id' => $subject->id,
+            'code' => 'EX-B-01',
+            'title' => 'De thi Teacher B',
+            'duration' => 30,
+            'total_questions' => 0,
+            'pass_score' => 5.00,
+            'status' => 'draft',
+            'created_by' => $teacherB->id,
+        ]);
+
+        $sessionA = ExamSession::create([
+            'exam_id' => $examA->id,
+            'created_by' => $teacherA->id,
+            'title' => 'Ca thi Teacher A',
+            'room' => 'P.101',
+            'duration' => 30,
+            'status' => ExamSessionStatus::Ended->value,
+        ]);
+        $resultA = ExamResult::create([
+            'exam_session_id' => $sessionA->id,
+            'exam_id' => $examA->id,
+            'user_id' => $student->id,
+            'attempt_number' => 1,
+            'score' => 8.50,
+            'status' => ExamResultStatus::Submitted->value,
+            'started_at' => now()->subMinutes(10),
+            'submitted_at' => now(),
+            'violation_count' => 0,
+        ]);
+
+        // 1. Teacher A only sees own questions/exams/counts and is blocked from Teacher B's records
+        Sanctum::actingAs($teacherA);
+
+        $this->getJson("/api/v1/teacher/questions?created_by={$teacherB->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $questionA->id);
+
+        $this->getJson("/api/v1/teacher/questions/{$questionB->id}")->assertStatus(403);
+        $this->putJson("/api/v1/teacher/questions/{$questionB->id}", ['content' => 'Hack'])->assertStatus(403);
+        $this->deleteJson("/api/v1/teacher/questions/{$questionB->id}")->assertStatus(403);
+        $this->postJson('/api/v1/teacher/questions/batch-delete', [
+            'ids' => [$questionA->id, $questionB->id],
+        ])->assertStatus(403);
+
+        $this->getJson('/api/v1/teacher/exams')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $examA->id);
+
+        $this->getJson("/api/v1/teacher/exams/{$examB->id}")->assertStatus(403);
+        $this->putJson("/api/v1/teacher/exams/{$examB->id}", ['title' => 'Hack'])->assertStatus(403);
+        $this->deleteJson("/api/v1/teacher/exams/{$examB->id}")->assertStatus(403);
+
+        // Teacher A cannot attach Teacher B's question to Exam A
+        $this->putJson("/api/v1/teacher/exams/{$examA->id}/questions", [
+            'questions' => [
+                ['question_id' => $questionB->id, 'score' => 10.0, 'order' => 1],
+            ],
+        ])->assertStatus(422);
+
+        // Folder counts & dashboard reflect ONLY Teacher A's data
+        $this->getJson('/api/v1/teacher/subjects')
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.questions_count', 1)
+            ->assertJsonPath('data.0.exams_count', 1);
+
+        $this->getJson('/api/v1/teacher/dashboard')
+            ->assertStatus(200)
+            ->assertJsonPath('data.kpi.questions_count', 1)
+            ->assertJsonPath('data.kpi.exams_count', 1)
+            ->assertJsonPath('data.kpi.sessions_count', 1);
+
+        // 2. Teacher B cannot see Teacher A's session or result
+        Sanctum::actingAs($teacherB);
+
+        $this->getJson('/api/v1/teacher/results/sessions')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.total', 0);
+
+        $this->getJson("/api/v1/teacher/results/sessions/{$sessionA->id}")->assertStatus(403);
+        $this->getJson("/api/v1/teacher/results/{$resultA->id}")->assertStatus(403);
+
+        // 3. Admin reuses the EXACT same endpoints with full access to everyone's data
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/v1/teacher/questions')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.total', 2);
+
+        $this->getJson("/api/v1/teacher/questions?created_by={$teacherB->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $questionB->id);
+
+        $this->putJson("/api/v1/teacher/questions/{$questionA->id}", [
+            'content' => 'Admin da cap nhat cau hoi A',
+        ])->assertStatus(200)
+            ->assertJsonPath('data.content', 'Admin da cap nhat cau hoi A');
+
+        $this->getJson('/api/v1/teacher/exams')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.total', 2);
+
+        $this->putJson("/api/v1/teacher/exams/{$examB->id}/questions", [
+            'questions' => [
+                ['question_id' => $questionA->id, 'score' => 5.0, 'order' => 1],
+                ['question_id' => $questionB->id, 'score' => 5.0, 'order' => 2],
+            ],
+        ])->assertStatus(200)
+            ->assertJsonPath('data.total_questions', 2);
+
+        $this->getJson('/api/v1/teacher/subjects')
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.questions_count', 2)
+            ->assertJsonPath('data.0.exams_count', 2);
+
+        $this->getJson('/api/v1/teacher/results/sessions')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.total', 1);
+
+        $this->getJson("/api/v1/teacher/results/{$resultA->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.result.id', $resultA->id);
+
+        $this->getJson('/api/v1/teacher/dashboard')
+            ->assertStatus(200)
+            ->assertJsonPath('data.kpi.questions_count', 2)
+            ->assertJsonPath('data.kpi.exams_count', 2);
+    }
+
+    public function test_teacher_can_get_random_stats_pick_random_questions_and_auto_generate_variants(): void
+    {
+        $teacher = $this->actingAsTeacher();
+        $subject = Subject::create(['code' => 'SHF101', 'name' => 'Lap trinh Mang']);
+        $chapter1 = Chapter::create(['subject_id' => $subject->id, 'name' => 'Chuong 1', 'order' => 1]);
+        $chapter2 = Chapter::create(['subject_id' => $subject->id, 'name' => 'Chuong 2', 'order' => 2]);
+
+        foreach (['easy', 'easy', 'medium', 'hard'] as $index => $difficulty) {
+            $q = Question::create([
+                'subject_id' => $subject->id,
+                'chapter_id' => $index < 3 ? $chapter1->id : $chapter2->id,
+                'content' => "Cau hoi tron {$index}",
+                'type' => 'single_choice',
+                'difficulty' => $difficulty,
+                'created_by' => $teacher->id,
+                'status' => 'active',
+            ]);
+            foreach ($this->fourValidAnswers() as $ans) {
+                $q->answers()->create($ans);
+            }
+        }
+
+        // 1. Random stats breakdown per chapter & difficulty
+        $this->getJson("/api/v1/teacher/questions/random-stats?subject_id={$subject->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.totals.total', 4)
+            ->assertJsonPath('data.totals.easy', 2)
+            ->assertJsonPath('data.totals.medium', 1)
+            ->assertJsonPath('data.totals.hard', 1)
+            ->assertJsonCount(2, 'data.chapters');
+
+        // 2. Random questions endpoint (sequence diagram question_generate_random_sq)
+        $this->getJson("/api/v1/teacher/questions/random?subject_id={$subject->id}&easy=1&medium=1&hard=1")
+            ->assertStatus(200)
+            ->assertJsonCount(3, 'data');
+
+        // Fail with 422 when asking more than available
+        $this->getJson("/api/v1/teacher/questions/random?subject_id={$subject->id}&hard=5")
+            ->assertStatus(422);
+
+        // 3. Auto-generate 3 exam variants at once with published status
+        $this->postJson('/api/v1/teacher/exams/auto-generate', [
+            'subject_id' => $subject->id,
+            'title' => 'De thi giua ky Mang',
+            'duration' => 45,
+            'pass_score' => 5.0,
+            'status' => 'published',
+            'variant_count' => 3,
+            'criteria' => [
+                ['chapter_id' => $chapter1->id, 'difficulty' => 'easy', 'quantity' => 2],
+                ['chapter_id' => $chapter1->id, 'difficulty' => 'medium', 'quantity' => 1],
+                ['chapter_id' => $chapter2->id, 'difficulty' => 'hard', 'quantity' => 1],
+            ],
+        ])->assertStatus(201)
+            ->assertJsonPath('data.count', 3)
+            ->assertJsonCount(3, 'data.exams')
+            ->assertJsonPath('data.exams.0.total_questions', 4)
+            ->assertJsonPath('data.exams.0.status', 'published');
     }
 }

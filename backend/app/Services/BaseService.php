@@ -2,7 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\UserRole;
+use App\Models\User;
+
 abstract class BaseService
 {
-    // Define any common service methods or properties here, such as logging, standard response formatters, etc.
+    protected function isAdmin(User $actor): bool
+    {
+        return $actor->role === UserRole::Admin;
+    }
 }

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Chapter;
 use App\Models\Subject;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -13,18 +14,42 @@ class ChapterService extends BaseService
     /**
      * @return Collection<int, Chapter>
      */
-    public function listBySubject(Subject $subject): Collection
+    public function listBySubject(User $actor, Subject $subject): Collection
     {
         return $subject->chapters()
-            ->withCount(['questions', 'examCriteria'])
+            ->withCount([
+                'questions' => function ($query) use ($actor): void {
+                    $query->visibleTo($actor);
+                },
+                'exams' => function ($query) use ($actor): void {
+                    $query->visibleTo($actor);
+                },
+                'examCriteria' => function ($query) use ($actor): void {
+                    $query->whereHas('exam', function ($examQuery) use ($actor): void {
+                        $examQuery->visibleTo($actor);
+                    });
+                },
+            ])
             ->orderBy('order')
             ->orderBy('id')
             ->get();
     }
 
-    public function getDetail(Chapter $chapter): Chapter
+    public function getDetail(User $actor, Chapter $chapter): Chapter
     {
-        return $chapter->loadCount(['questions', 'examCriteria']);
+        return $chapter->loadCount([
+            'questions' => function ($query) use ($actor): void {
+                $query->visibleTo($actor);
+            },
+            'exams' => function ($query) use ($actor): void {
+                $query->visibleTo($actor);
+            },
+            'examCriteria' => function ($query) use ($actor): void {
+                $query->whereHas('exam', function ($examQuery) use ($actor): void {
+                    $examQuery->visibleTo($actor);
+                });
+            },
+        ]);
     }
 
     /**
@@ -41,7 +66,7 @@ class ChapterService extends BaseService
                 'order' => $nextOrder,
             ]);
 
-            return $chapter->loadCount(['questions', 'examCriteria']);
+            return $chapter->loadCount(['questions', 'exams', 'examCriteria']);
         });
     }
 
@@ -56,15 +81,15 @@ class ChapterService extends BaseService
             }
             $chapter->update($data);
 
-            return $chapter->fresh()->loadCount(['questions', 'examCriteria']);
+            return $chapter->fresh()->loadCount(['questions', 'exams', 'examCriteria']);
         });
     }
 
     public function delete(Chapter $chapter): void
     {
-        if ($chapter->questions()->exists() || $chapter->examCriteria()->exists()) {
+        if ($chapter->questions()->exists() || $chapter->exams()->exists() || $chapter->examCriteria()->exists()) {
             throw ValidationException::withMessages([
-                'chapter' => ['Không thể xóa chương vì đang có câu hỏi hoặc ma trận đề thi sử dụng.'],
+                'chapter' => ['Không thể xóa chương vì đang có câu hỏi hoặc đề thi trực thuộc.'],
             ]);
         }
         DB::transaction(function () use ($chapter): void {

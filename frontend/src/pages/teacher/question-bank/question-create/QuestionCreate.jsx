@@ -5,73 +5,178 @@ import CreateStemEditor from './CreateStemEditor';
 import CreateAnswerOptions from './CreateAnswerOptions';
 import CreateSolutionEditor from './CreateSolutionEditor';
 import CreateTaxonomyPanel from './CreateTaxonomyPanel';
-import CreateSettingsPanel from './CreateSettingsPanel';
 import { INITIAL_CREATE_QUESTION } from './questionCreateData';
 import { questionService } from '../../../../services/questionService';
 import { subjectService } from '../../../../services/subjectService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
 import './question-create.css';
 
-const BLOOM_TO_DIFFICULTY = {
-  'nhan-biet': 'easy',
-  'thong-hieu': 'medium',
-  'van-dung': 'hard',
-  'van-dung-cao': 'hard',
-  easy: 'easy',
-  medium: 'medium',
-  hard: 'hard',
-};
-
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+const formatFileSize = (bytes) => {
+  if (!bytes || Number.isNaN(Number(bytes))) return '';
+  const size = Number(bytes);
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(2)} MB`;
+};
 
 /**
  * QuestionCreate - Màn hình Thêm câu hỏi mới (EduQuiz Studio)
- * Tuyệt đối tuân thủ Auto layout và thiết kế Figma:
- * - Standalone In-Canvas Header với 4 nút hành động
- * - Lưới 2 cột bất đối xứng (Trái 8 cột / Phải 4 cột)
- * - Card 1: Soạn thảo đề bài (Rich Text & Công thức Toán)
- * - Card 2: Các phương án lựa chọn (A, B, C, D) & chọn đáp án đúng
- * - Card 3: Hướng dẫn giải chi tiết (Không bắt buộc)
- * - Cột phải Card A: Phân loại học thuật (Môn, Lớp, Chương, Bài, Thang Bloom)
- * - Cột phải Card B: Cài đặt & Điểm số (Điểm mặc định, Xáo trộn)
+ * - Cột trái: Đề bài, 4 phương án A-D, Hướng dẫn giải chi tiết
+ * - Cột phải: Phân loại học thuật (Môn học, Chương, Mức độ) nối trực tiếp CSDL
+ *   và cho phép đổi Môn/Chương để lưu vào nơi mong muốn.
  */
 export default function QuestionCreate() {
   const navigate = useNavigate();
   const { subjectId } = useParams();
   const location = useLocation();
 
-  // Khởi tạo state câu hỏi mới
+  const initialSubjectId =
+    subjectId && /^\d+$/.test(String(subjectId)) ? String(subjectId) : '';
+  const initialChapterId =
+    location.state?.chapterId && /^\d+$/.test(String(location.state.chapterId))
+      ? String(location.state.chapterId)
+      : '';
+
   const [question, setQuestion] = useState({
     ...INITIAL_CREATE_QUESTION,
     taxonomy: {
       ...INITIAL_CREATE_QUESTION.taxonomy,
-      subject: subjectId || INITIAL_CREATE_QUESTION.taxonomy.subject,
+      subjectId: initialSubjectId,
+      chapterId: initialChapterId,
     },
   });
 
+  const [subjects, setSubjects] = useState([]);
+  const [chapters, setChapters] = useState([]);
+  const [loadingSubjects, setLoadingSubjects] = useState(true);
+  const [loadingChapters, setLoadingChapters] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [resolvedSubjectId, setResolvedSubjectId] = useState(
-    subjectId && /^\d+$/.test(String(subjectId)) ? Number(subjectId) : null
-  );
-  const resolvedChapterId = location.state?.chapterId && /^\d+$/.test(String(location.state.chapterId))
-    ? Number(location.state.chapterId)
-    : null;
 
+  // Truy vấn danh sách môn học thật từ API
   useEffect(() => {
-    if (resolvedSubjectId) return;
+    let active = true;
+    setLoadingSubjects(true);
     subjectService
-      .getSubjects({ per_page: 1 })
+      .getSubjects({ per_page: 100 })
       .then((res) => {
-        if (res?.data?.[0]?.id) {
-          setResolvedSubjectId(res.data[0].id);
+        if (!active) return;
+        const list = Array.isArray(res?.data) ? res.data : [];
+        setSubjects(list);
+
+        if (!initialSubjectId && list.length > 0) {
+          setQuestion((prev) => ({
+            ...prev,
+            taxonomy: {
+              ...prev.taxonomy,
+              subjectId: prev.taxonomy.subjectId || String(list[0].id),
+            },
+          }));
         }
       })
-      .catch(() => {});
-  }, [resolvedSubjectId]);
+      .catch(() => {
+        if (active) setSubjects([]);
+      })
+      .finally(() => {
+        if (active) setLoadingSubjects(false);
+      });
 
-  // 1. Cập nhật đề bài
-  const handleChangeStem = (stemText) => {
-    setQuestion((prev) => ({ ...prev, stem: stemText }));
+    return () => {
+      active = false;
+    };
+  }, [initialSubjectId]);
+
+  // Truy vấn danh sách chương thật mỗi khi đổi Môn học
+  useEffect(() => {
+    const selectedSubjectId = question.taxonomy.subjectId;
+    if (!selectedSubjectId) {
+      setChapters([]);
+      return;
+    }
+
+    let active = true;
+    setLoadingChapters(true);
+    subjectService
+      .getChapters(selectedSubjectId)
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res?.data) ? res.data : [];
+        setChapters(list);
+
+        setQuestion((prev) => {
+          const currentChapter = prev.taxonomy.chapterId;
+          const chapterValid =
+            currentChapter && list.some((ch) => String(ch.id) === String(currentChapter));
+
+          if (currentChapter && !chapterValid) {
+            return {
+              ...prev,
+              taxonomy: {
+                ...prev.taxonomy,
+                chapterId: '',
+              },
+            };
+          }
+
+          return prev;
+        });
+      })
+      .catch(() => {
+        if (active) setChapters([]);
+      })
+      .finally(() => {
+        if (active) setLoadingChapters(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [question.taxonomy.subjectId]);
+
+  // 1. Cập nhật đề bài & tải ảnh từ máy tính
+  const handleChangeStem = (stemTextOrUpdater) => {
+    setQuestion((prev) => ({
+      ...prev,
+      stem:
+        typeof stemTextOrUpdater === 'function'
+          ? stemTextOrUpdater(prev.stem)
+          : stemTextOrUpdater,
+    }));
+  };
+
+  const handleUploadImage = async (file) => {
+    setIsUploadingImage(true);
+    try {
+      const res = await questionService.uploadImage(file);
+      const uploaded = res?.data;
+      if (!uploaded?.path) {
+        alert('Không nhận được đường dẫn ảnh từ máy chủ.');
+        return;
+      }
+      setQuestion((prev) => ({
+        ...prev,
+        image: uploaded.path,
+        imageUrl: uploaded.url,
+        imageName: uploaded.original_name || file.name,
+        imageSize: formatFileSize(uploaded.size || file.size),
+      }));
+    } catch (error) {
+      alert(getApiErrorMessage(error, 'Không thể tải ảnh lên máy chủ.'));
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
+
+  const handleRemoveImage = () => {
+    setQuestion((prev) => ({
+      ...prev,
+      image: null,
+      imageUrl: null,
+      imageName: '',
+      imageSize: '',
+    }));
   };
 
   // 2. Chọn đáp án đúng
@@ -103,12 +208,10 @@ export default function QuestionCreate() {
     }
     setQuestion((prev) => {
       const remaining = prev.options.filter((opt) => opt.id !== optId);
-      // Đánh số lại chữ cái A, B, C...
       const reindexed = remaining.map((opt, idx) => ({
         ...opt,
         letter: OPTION_LETTERS[idx] || String.fromCharCode(65 + idx),
       }));
-      // Nếu phương án xóa là đáp án đúng, tự động gán đáp án đầu tiên là đúng
       const hasCorrect = reindexed.some((opt) => opt.isCorrect);
       if (!hasCorrect && reindexed.length > 0) {
         reindexed[0].isCorrect = true;
@@ -144,24 +247,44 @@ export default function QuestionCreate() {
     setQuestion((prev) => ({ ...prev, solution: solutionText }));
   };
 
-  // 7. Cập nhật phân loại học thuật
-  const handleChangeTaxonomy = (updater) => {
+  // 7. Chọn Môn học / Chương / Mức độ
+  const handleSelectSubject = (newSubjectId) => {
     setQuestion((prev) => ({
       ...prev,
-      taxonomy: typeof updater === 'function' ? updater(prev.taxonomy) : updater,
+      taxonomy: {
+        ...prev.taxonomy,
+        subjectId: newSubjectId,
+        chapterId: '',
+      },
     }));
   };
 
-  // 8. Cập nhật cài đặt & điểm số
-  const handleChangeSettings = (updater) => {
+  const handleSelectChapter = (newChapterId) => {
     setQuestion((prev) => ({
       ...prev,
-      settings: typeof updater === 'function' ? updater(prev.settings) : updater,
+      taxonomy: {
+        ...prev.taxonomy,
+        chapterId: newChapterId,
+      },
+    }));
+  };
+
+  const handleSelectDifficulty = (newDifficulty) => {
+    setQuestion((prev) => ({
+      ...prev,
+      taxonomy: {
+        ...prev.taxonomy,
+        difficulty: newDifficulty,
+      },
     }));
   };
 
   // Kiểm tra tính hợp lệ của câu hỏi (thuần chọn 1 trong 4 đáp án)
   const validateQuestion = () => {
+    if (!question.taxonomy.subjectId) {
+      alert('Vui lòng chọn môn học để lưu câu hỏi.');
+      return false;
+    }
     if (!question.stem.trim()) {
       alert('Vui lòng nhập nội dung đề bài câu hỏi.');
       return false;
@@ -184,10 +307,11 @@ export default function QuestionCreate() {
   };
 
   const buildPayload = () => ({
-    subject_id: resolvedSubjectId,
-    chapter_id: resolvedChapterId,
+    subject_id: Number(question.taxonomy.subjectId),
+    chapter_id: question.taxonomy.chapterId ? Number(question.taxonomy.chapterId) : null,
     content: question.stem.trim(),
-    difficulty: BLOOM_TO_DIFFICULTY[question.taxonomy?.bloom] || 'medium',
+    difficulty: question.taxonomy.difficulty || 'medium',
+    image: question.image || null,
     explanation: question.solution?.trim() || null,
     status: 'active',
     answers: question.options.slice(0, 4).map((opt, idx) => ({
@@ -216,8 +340,10 @@ export default function QuestionCreate() {
   // Xem trước câu hỏi
   const handlePreview = () => {
     const correctOpt = question.options.find((o) => o.isCorrect);
+    const subjectObj = subjects.find((s) => String(s.id) === String(question.taxonomy.subjectId));
+    const chapterObj = chapters.find((c) => String(c.id) === String(question.taxonomy.chapterId));
     alert(
-      `XEM TRƯỚC CÂU HỎI:\n\nĐề bài: ${question.stem || '(Trống)'}\n\nCác đáp án:\n${question.options
+      `XEM TRƯỚC CÂU HỎI:\n\nMôn học: ${subjectObj?.name || '(Chưa chọn)'}\nChương: ${chapterObj?.name || 'Không phân chương'}\n\nĐề bài: ${question.stem || '(Trống)'}\n\nCác đáp án:\n${question.options
         .map((o) => `${o.letter}. ${o.text || '(Chưa nhập)'} ${o.isCorrect ? '★ (ĐÚNG)' : ''}`)
         .join('\n')}\n\nĐáp án đúng: ${correctOpt ? correctOpt.letter : 'Chưa chọn'}`
     );
@@ -226,10 +352,6 @@ export default function QuestionCreate() {
   // Lưu câu hỏi qua API thật
   const handleSave = async () => {
     if (!validateQuestion()) return;
-    if (!resolvedSubjectId) {
-      alert('Chưa xác định được môn học để lưu câu hỏi.');
-      return;
-    }
 
     setIsSaving(true);
     try {
@@ -246,10 +368,6 @@ export default function QuestionCreate() {
   // Lưu & Thêm câu khác qua API thật
   const handleSaveAndAddAnother = async () => {
     if (!validateQuestion()) return;
-    if (!resolvedSubjectId) {
-      alert('Chưa xác định được môn học để lưu câu hỏi.');
-      return;
-    }
 
     setIsSaving(true);
     try {
@@ -258,7 +376,6 @@ export default function QuestionCreate() {
       setQuestion((prev) => ({
         ...INITIAL_CREATE_QUESTION,
         taxonomy: prev.taxonomy,
-        settings: prev.settings,
       }));
     } catch (error) {
       alert(getApiErrorMessage(error, 'Không thể lưu câu hỏi mới.'));
@@ -287,6 +404,12 @@ export default function QuestionCreate() {
           <CreateStemEditor
             stem={question.stem}
             onChangeStem={handleChangeStem}
+            imageUrl={question.imageUrl}
+            imageName={question.imageName}
+            imageSize={question.imageSize}
+            isUploadingImage={isUploadingImage}
+            onUploadImage={handleUploadImage}
+            onRemoveImage={handleRemoveImage}
           />
 
           {/* Card 2: Question Options */}
@@ -305,18 +428,17 @@ export default function QuestionCreate() {
           />
         </section>
 
-        {/* CỘT PHẢI (4 Cột / ~32%): Taxonomy & Settings Panel */}
+        {/* CỘT PHẢI (4 Cột / ~32%): Taxonomy Panel */}
         <aside className="qc-right-column">
-          {/* Card A: Taxonomy & Knowledge Matrix */}
           <CreateTaxonomyPanel
             taxonomy={question.taxonomy}
-            onChangeTaxonomy={handleChangeTaxonomy}
-          />
-
-          {/* Card B: Settings & Scoring */}
-          <CreateSettingsPanel
-            settings={question.settings}
-            onChangeSettings={handleChangeSettings}
+            subjects={subjects}
+            chapters={chapters}
+            loadingSubjects={loadingSubjects}
+            loadingChapters={loadingChapters}
+            onSelectSubject={handleSelectSubject}
+            onSelectChapter={handleSelectChapter}
+            onSelectDifficulty={handleSelectDifficulty}
           />
         </aside>
       </main>

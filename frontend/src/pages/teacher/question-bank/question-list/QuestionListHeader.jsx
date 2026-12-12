@@ -16,10 +16,12 @@ import {
  */
 export default function QuestionListHeader({
   subject = {
-    name: 'Toán học THPT',
-    totalQuestions: 1420,
-    syncStatus: 'ĐÃ ĐỒNG BỘ CLOUD',
-    description: 'Kho câu hỏi trắc nghiệm và tự luận phân loại theo ma trận đề thi chuẩn THPT Quốc gia',
+    id: '',
+    name: '',
+    chapterTitle: '',
+    totalQuestions: 0,
+    syncStatus: 'ĐÃ ĐỒNG BỘ CSDL',
+    description: 'Kho câu hỏi trắc nghiệm 4 đáp án đồng bộ trực tiếp từ cơ sở dữ liệu.',
   },
   onAddQuestion,
   onAutoShuffle,
@@ -27,6 +29,14 @@ export default function QuestionListHeader({
   onImportFile,
   onDownloadTemplate,
 }) {
+  const hasSubject = Boolean(subject.id && subject.name && subject.name !== 'Ngân hàng câu hỏi');
+  const subjectLink = hasSubject ? `/teacher/questions/${subject.id}` : '/teacher/questions';
+  const headingTitle = hasSubject
+    ? subject.chapterTitle
+      ? `${subject.name} • ${subject.chapterTitle}`
+      : subject.name
+    : 'Tất cả câu hỏi';
+
   return (
     <div className="ql-header-section">
       {/* 1. Breadcrumb and Context Navigation */}
@@ -35,22 +45,34 @@ export default function QuestionListHeader({
           <Link to="/teacher/questions" className="ql-breadcrumb-link">
             Ngân hàng câu hỏi
           </Link>
+
+          {hasSubject && (
+            <>
+              <span className="ql-breadcrumb-sep">
+                <IconChevronRight width={5} height={8} color="#76777D" />
+              </span>
+              <Link
+                to={subjectLink}
+                state={{ subjectTitle: subject.name, subjectCode: subject.code }}
+                className="ql-breadcrumb-link"
+              >
+                {subject.name}
+              </Link>
+            </>
+          )}
+
           <span className="ql-breadcrumb-sep">
             <IconChevronRight width={5} height={8} color="#76777D" />
           </span>
-          <Link to="/teacher/questions/math" className="ql-breadcrumb-link">
-            Toán học 12
-          </Link>
-          <span className="ql-breadcrumb-sep">
-            <IconChevronRight width={5} height={8} color="#76777D" />
+          <span className="ql-breadcrumb-current">
+            {subject.chapterTitle || 'Danh sách câu hỏi'}
           </span>
-          <span className="ql-breadcrumb-current">Danh sách câu hỏi</span>
         </nav>
 
         {/* Sync Status Badge */}
         <div className="ql-sync-badge">
           <span className="ql-sync-dot" />
-          <span className="ql-sync-text">{subject.syncStatus || 'ĐÃ ĐỒNG BỘ CLOUD'}</span>
+          <span className="ql-sync-text">{subject.syncStatus || 'ĐÃ ĐỒNG BỘ CSDL'}</span>
         </div>
       </div>
 
@@ -62,10 +84,10 @@ export default function QuestionListHeader({
               <IconFolder width={21} height={21} color="#0051D5" />
             </div>
             <h1 className="ql-page-title">
-              Danh sách câu hỏi: {subject.name}
+              Danh sách câu hỏi: {headingTitle}
             </h1>
             <span className="ql-count-badge">
-              {subject.totalQuestions.toLocaleString()} CÂU
+              {(subject.totalQuestions ?? 0).toLocaleString('vi-VN')} CÂU
             </span>
           </div>
           <p className="ql-page-desc">{subject.description}</p>

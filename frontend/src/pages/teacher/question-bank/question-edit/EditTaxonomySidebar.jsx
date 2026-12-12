@@ -1,28 +1,22 @@
 import React from 'react';
 import { IconBookmark, IconChevronDown } from '../../../../components/ui/icons';
-import { BLOOM_LEVELS } from './questionEditData';
+import { DIFFICULTY_LEVELS } from './questionEditData';
 
 /**
  * EditTaxonomySidebar
- * Card phân loại học thuật (Cột phải):
- * - Môn học (Subject selector)
- * - Khối lớp (Grade tabs: 10, 11, 12)
- * - Chương / Chuyên đề (Chapter selector)
- * - Mức độ tư duy Bloom (Nhận biết, Thông hiểu, Vận dụng, Vận dụng cao)
- * - Điểm số mặc định (Score weighting)
+ * Card phân loại học thuật (Cột phải): chỉ giữ Môn học, Chương và Mức độ
+ * Truy vấn trực tiếp từ API CSDL và cho phép đổi sang Môn/Chương khác khi lưu.
  */
 export default function EditTaxonomySidebar({
   taxonomy,
-  onChangeTaxonomy,
+  subjects = [],
+  chapters = [],
+  loadingSubjects = false,
+  loadingChapters = false,
+  onSelectSubject,
+  onSelectChapter,
+  onSelectDifficulty,
 }) {
-  const handleGradeSelect = (grade) => {
-    onChangeTaxonomy({ ...taxonomy, grade });
-  };
-
-  const handleBloomSelect = (bloom) => {
-    onChangeTaxonomy({ ...taxonomy, bloom });
-  };
-
   return (
     <div className="qe-card qe-card-sidebar">
       {/* Header */}
@@ -38,19 +32,25 @@ export default function EditTaxonomySidebar({
       <div className="qe-sidebar-body">
         {/* 1. Môn học */}
         <div className="qe-form-group">
-          <label className="qe-field-label">MÔN HỌC</label>
+          <label className="qe-field-label" htmlFor="qe-subject-select">
+            MÔN HỌC
+          </label>
           <div className="qe-select-wrapper">
             <select
+              id="qe-subject-select"
               className="qe-select-input"
-              value={taxonomy.subject}
-              onChange={(e) =>
-                onChangeTaxonomy({ ...taxonomy, subject: e.target.value })
-              }
+              value={taxonomy.subjectId}
+              disabled={loadingSubjects}
+              onChange={(e) => onSelectSubject(e.target.value)}
             >
-              <option value="math">Toán học THPT</option>
-              <option value="physics">Vật lý THPT</option>
-              <option value="chemistry">Hóa học THPT</option>
-              <option value="biology">Sinh học THPT</option>
+              <option value="">
+                {loadingSubjects ? 'Đang tải danh sách môn học...' : '-- Chọn môn học --'}
+              </option>
+              {subjects.map((sub) => (
+                <option key={sub.id} value={String(sub.id)}>
+                  {sub.code ? `${sub.code} - ${sub.name}` : sub.name}
+                </option>
+              ))}
             </select>
             <div className="qe-select-arrow">
               <IconChevronDown width={12} height={12} color="#76777D" />
@@ -58,47 +58,33 @@ export default function EditTaxonomySidebar({
           </div>
         </div>
 
-        {/* 2. Khối lớp (Tabs 10, 11, 12) */}
+        {/* 2. Chương / Chuyên đề */}
         <div className="qe-form-group">
-          <label className="qe-field-label">KHỐI LỚP</label>
-          <div className="qe-grade-tabs">
-            {['10', '11', '12'].map((g) => {
-              const isActive = taxonomy.grade === g;
-              return (
-                <button
-                  key={g}
-                  type="button"
-                  className={`qe-grade-btn ${isActive ? 'is-grade-active' : ''}`}
-                  onClick={() => handleGradeSelect(g)}
-                >
-                  Lớp {g}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 3. Chương / Chuyên đề */}
-        <div className="qe-form-group">
-          <label className="qe-field-label">CHƯƠNG / CHUYÊN ĐỀ</label>
+          <label className="qe-field-label" htmlFor="qe-chapter-select">
+            CHƯƠNG / CHUYÊN ĐỀ
+          </label>
           <div className="qe-select-wrapper">
             <select
+              id="qe-chapter-select"
               className="qe-select-input"
-              value={taxonomy.chapter}
-              onChange={(e) =>
-                onChangeTaxonomy({ ...taxonomy, chapter: e.target.value })
-              }
+              value={taxonomy.chapterId}
+              disabled={!taxonomy.subjectId || loadingChapters}
+              onChange={(e) => onSelectChapter(e.target.value)}
             >
-              <option value="Chương I: Đạo hàm & Khảo sát hàm số">
-                Chương I: Đạo hàm & Khảo sát hàm số
+              <option value="">
+                {!taxonomy.subjectId
+                  ? '-- Vui lòng chọn môn học trước --'
+                  : loadingChapters
+                    ? 'Đang tải danh sách chương...'
+                    : chapters.length === 0
+                      ? '-- Môn học chưa có chương --'
+                      : '-- Không phân chương --'}
               </option>
-              <option value="Chương II: Hàm số lũy thừa, mũ và logarit">
-                Chương II: Hàm số lũy thừa, mũ và logarit
-              </option>
-              <option value="Chương III: Nguyên hàm - Tích phân">
-                Chương III: Nguyên hàm - Tích phân
-              </option>
-              <option value="Chương IV: Số phức">Chương IV: Số phức</option>
+              {chapters.map((ch) => (
+                <option key={ch.id} value={String(ch.id)}>
+                  {ch.name}
+                </option>
+              ))}
             </select>
             <div className="qe-select-arrow">
               <IconChevronDown width={12} height={12} color="#76777D" />
@@ -106,43 +92,24 @@ export default function EditTaxonomySidebar({
           </div>
         </div>
 
-        {/* 4. Mức độ Bloom */}
+        {/* 3. Mức độ */}
         <div className="qe-form-group">
-          <label className="qe-field-label">MỨC ĐỘ BLOOM</label>
+          <label className="qe-field-label">MỨC ĐỘ</label>
           <div className="qe-bloom-grid">
-            {BLOOM_LEVELS.map((b) => {
-              const isActive = taxonomy.bloom === b.id;
+            {DIFFICULTY_LEVELS.map((level) => {
+              const isActive = taxonomy.difficulty === level.id;
               return (
                 <button
-                  key={b.id}
+                  key={level.id}
                   type="button"
                   className={`qe-bloom-btn ${isActive ? 'is-bloom-active' : ''}`}
-                  onClick={() => handleBloomSelect(b.id)}
+                  onClick={() => onSelectDifficulty(level.id)}
                 >
                   {isActive && <span className="qe-bloom-dot" />}
-                  <span>{b.label}</span>
+                  <span>{level.label}</span>
                 </button>
               );
             })}
-          </div>
-        </div>
-
-        {/* 5. Điểm số mặc định */}
-        <div className="qe-form-group qe-score-group">
-          <div className="qe-score-label-row">
-            <label className="qe-field-label">ĐIỂM SỐ MẶC ĐỊNH</label>
-            <span className="qe-score-hint">Cho bài thi 50 câu</span>
-          </div>
-          <div className="qe-score-input-wrap">
-            <input
-              type="text"
-              className="qe-score-input"
-              value={taxonomy.scoreWeight}
-              onChange={(e) =>
-                onChangeTaxonomy({ ...taxonomy, scoreWeight: e.target.value })
-              }
-            />
-            <span className="qe-score-unit">điểm</span>
           </div>
         </div>
       </div>

@@ -46,6 +46,7 @@ export function mapChapterToCard(chapter) {
     order: chapter.order,
     title: chapter.name,
     questionCount: chapter.questions_count ?? 0,
+    examCount: chapter.exams_count ?? 0,
     examCriteriaCount: chapter.exam_criteria_count ?? 0,
     status: 'active',
   };

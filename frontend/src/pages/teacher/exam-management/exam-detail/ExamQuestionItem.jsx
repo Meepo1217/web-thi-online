@@ -67,113 +67,19 @@ export default function ExamQuestionItem({
           )}
         </p>
 
-        {/* Illustrated Clean Vector Graph (Hiển thị khi câu hỏi có đồ thị) */}
-        {question.hasGraph && (
-          <div className="ed-graph-box" role="img" aria-label="Đồ thị hàm số bậc ba y = f(x) có cực đại tại (-1; 2) và cực tiểu tại (1; -2)">
-            <svg
-              viewBox="0 0 360 176"
-              className="ed-graph-svg"
-              preserveAspectRatio="xMidYMid meet"
-            >
-              {/* Coordinate Axes */}
-              {/* Ox axis */}
-              <line
-                x1="74"
-                y1="88"
-                x2="286"
-                y2="88"
-                stroke="rgba(11, 28, 48, 0.25)"
-                strokeWidth="1.32"
-              />
-              <polygon points="288,88 280,84.5 280,91.5" fill="rgba(11, 28, 48, 0.4)" />
-              <text x="279" y="103" fill="#0B1C30" fillOpacity="0.7" fontSize="10.5" fontFamily="Inter, sans-serif">
-                x
-              </text>
-
-              {/* Oy axis */}
-              <line
-                x1="180"
-                y1="168"
-                x2="180"
-                y2="10"
-                stroke="rgba(11, 28, 48, 0.25)"
-                strokeWidth="1.32"
-              />
-              <polygon points="180,8 176.5,16 183.5,16" fill="rgba(11, 28, 48, 0.4)" />
-              <text x="187" y="18" fill="#0B1C30" fillOpacity="0.7" fontSize="10.5" fontFamily="Inter, sans-serif">
-                y
-              </text>
-
-              {/* Origin O */}
-              <text x="184" y="101" fill="#0B1C30" fillOpacity="0.6" fontSize="9.7" fontFamily="Inter, sans-serif">
-                O
-              </text>
-
-              {/* Dashed projection lines for Local Max (-1, 2) -> (136, 35) */}
-              <line
-                x1="136"
-                y1="88"
-                x2="136"
-                y2="35"
-                stroke="rgba(11, 28, 48, 0.4)"
-                strokeWidth="0.9"
-                strokeDasharray="3 3"
-              />
-              <line
-                x1="136"
-                y1="35"
-                x2="180"
-                y2="35"
-                stroke="rgba(11, 28, 48, 0.4)"
-                strokeWidth="0.9"
-                strokeDasharray="3 3"
-              />
-              <text x="129" y="102" fill="#0B1C30" fillOpacity="0.8" fontSize="9" fontFamily="Inter, sans-serif">
-                -1
-              </text>
-              <text x="185" y="38" fill="#0B1C30" fillOpacity="0.8" fontSize="9" fontFamily="Inter, sans-serif">
-                2
-              </text>
-
-              {/* Dashed projection lines for Local Min (1, -2) -> (224, 141) */}
-              <line
-                x1="224"
-                y1="88"
-                x2="224"
-                y2="141"
-                stroke="rgba(11, 28, 48, 0.4)"
-                strokeWidth="0.9"
-                strokeDasharray="3 3"
-              />
-              <line
-                x1="180"
-                y1="141"
-                x2="224"
-                y2="141"
-                stroke="rgba(11, 28, 48, 0.4)"
-                strokeWidth="0.9"
-                strokeDasharray="3 3"
-              />
-              <text x="221" y="83" fill="#0B1C30" fillOpacity="0.8" fontSize="9" fontFamily="Inter, sans-serif">
-                1
-              </text>
-              <text x="185" y="144" fill="#0B1C30" fillOpacity="0.8" fontSize="9" fontFamily="Inter, sans-serif">
-                -2
-              </text>
-
-              {/* Cubic Curve y = x³ - 3x */}
-              <path
-                d="M 96 165 C 110 85, 120 35, 136 35 C 156 35, 165 88, 180 88 C 195 88, 204 141, 224 141 C 240 141, 250 91, 264 13"
-                fill="none"
-                stroke="#0051D5"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-
-              {/* Local Max dot (#0051D5) & Local Min dot (#069669) */}
-              <circle cx="136" cy="35" r="3.5" fill="#0051D5" />
-              <circle cx="224" cy="141" r="3.5" fill="#069669" />
-            </svg>
+        {/* Ảnh minh họa thật (nếu câu hỏi có đính kèm ảnh) */}
+        {question.imageUrl && (
+          <div className="ed-graph-box" style={{ padding: '12px', textAlign: 'center' }}>
+            <img
+              src={question.imageUrl}
+              alt="Ảnh minh họa câu hỏi"
+              style={{
+                maxWidth: '100%',
+                maxHeight: '300px',
+                objectFit: 'contain',
+                borderRadius: '8px',
+              }}
+            />
           </div>
         )}
 

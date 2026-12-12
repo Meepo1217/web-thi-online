@@ -1,65 +1,128 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   IconSearch,
   IconCheck,
   IconPlus,
 } from '../../../../components/ui/icons';
-import {
-  INITIAL_QUESTIONS,
-  FILTER_OPTIONS,
-} from '../../question-bank/question-list/questionListData';
+import { questionService } from '../../../../services/questionService';
+import { subjectService } from '../../../../services/subjectService';
+
+const DIFFICULTY_OPTIONS = [
+  { value: 'all', label: 'Tất cả mức độ' },
+  { value: 'easy', label: 'Dễ (Nhận biết)' },
+  { value: 'medium', label: 'Trung bình (Thông hiểu)' },
+  { value: 'hard', label: 'Khó (Vận dụng)' },
+];
+
+const DIFF_META = {
+  easy: { bloom: 'Dễ (Nhận biết)', bloomType: 'nhan-biet' },
+  medium: { bloom: 'Trung bình (Thông hiểu)', bloomType: 'thong-hieu' },
+  hard: { bloom: 'Khó (Vận dụng)', bloomType: 'vd-cao' },
+};
+
+const OPTION_KEYS = ['A', 'B', 'C', 'D'];
 
 /**
  * SelectQuestionsModal
- * Popup "Chọn câu hỏi từ Ngân hàng câu hỏi" để thêm vào đề thi hiện tại.
- * Hỗ trợ tìm kiếm, lọc theo chương & mức độ Bloom, chọn nhiều câu cùng lúc hoặc tạo câu trắng.
+ * Popup chọn câu hỏi thật từ Ngân hàng câu hỏi theo môn học của đề thi
  */
 export default function SelectQuestionsModal({
   isOpen,
   onClose,
   onAddSelected,
   existingCount = 0,
+  subjectId = null,
+  subjectName = '',
+  existingQuestionIds = [],
 }) {
+  const [bankQuestions, setBankQuestions] = useState([]);
+  const [chapters, setChapters] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedChapter, setSelectedChapter] = useState('all');
-  const [selectedBloom, setSelectedBloom] = useState('all');
+  const [selectedDifficulty, setSelectedDifficulty] = useState('all');
   const [selectedIds, setSelectedIds] = useState(new Set());
 
-  // Lọc danh sách câu hỏi trong ngân hàng
+  useEffect(() => {
+    if (!isOpen || !subjectId) return;
+    let active = true;
+    setIsLoading(true);
+    setSelectedIds(new Set());
+
+    Promise.all([
+      questionService.getQuestions({ subject_id: subjectId, per_page: 100 }),
+      subjectService.getChapters(subjectId),
+    ])
+      .then(([qRes, cRes]) => {
+        if (!active) return;
+        const rows = Array.isArray(qRes?.data) ? qRes.data : [];
+        const mapped = rows.map((q) => {
+          const diff = DIFF_META[q.difficulty] || DIFF_META.medium;
+          const answers = Array.isArray(q.answers)
+            ? [...q.answers].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            : [];
+
+          return {
+            id: q.id,
+            code: `Q-${String(q.id).padStart(4, '0')}`,
+            difficulty: q.difficulty || 'medium',
+            bloom: diff.bloom,
+            bloomType: diff.bloomType,
+            chapterId: q.chapter_id ? String(q.chapter_id) : '',
+            chapter: q.chapter?.name || 'Không phân chương',
+            author: q.creator?.name || 'Giảng viên',
+            content: q.content || '',
+            options: answers.slice(0, 4).map((ans, idx) => ({
+              id: ans.id,
+              key: OPTION_KEYS[idx] || String(idx + 1),
+              text: ans.content || '',
+              isCorrect: Boolean(ans.is_correct),
+            })),
+          };
+        });
+
+        setBankQuestions(mapped);
+        setChapters(Array.isArray(cRes?.data) ? cRes.data : []);
+      })
+      .catch(() => {
+        if (active) {
+          setBankQuestions([]);
+          setChapters([]);
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, subjectId]);
+
   const filteredQuestions = useMemo(() => {
-    return INITIAL_QUESTIONS.filter((q) => {
-      // Tìm kiếm từ khóa theo nội dung hoặc mã câu hỏi
+    const existingSet = new Set(existingQuestionIds.map(Number));
+
+    return bankQuestions.filter((q) => {
+      if (existingSet.has(Number(q.id))) return false;
+
       const matchSearch =
         !searchTerm.trim() ||
         q.content?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         q.code?.toLowerCase().includes(searchTerm.toLowerCase());
 
-      // Lọc theo chương
-      let matchChapter = true;
-      if (selectedChapter !== 'all') {
-        const chapObj = FILTER_OPTIONS.chapters.find((c) => c.value === selectedChapter);
-        if (chapObj && q.chapter) {
-          matchChapter = q.chapter.toLowerCase().includes(chapObj.label.toLowerCase()) ||
-            chapObj.label.toLowerCase().includes(q.chapter.toLowerCase());
-        }
-      }
+      const matchChapter =
+        selectedChapter === 'all' || String(q.chapterId) === String(selectedChapter);
 
-      // Lọc theo Bloom
-      let matchBloom = true;
-      if (selectedBloom !== 'all') {
-        const bloomObj = FILTER_OPTIONS.bloomLevels.find((b) => b.value === selectedBloom);
-        if (bloomObj && q.bloom) {
-          matchBloom = q.bloom.toLowerCase().includes(bloomObj.label.toLowerCase());
-        }
-      }
+      const matchDifficulty =
+        selectedDifficulty === 'all' || q.difficulty === selectedDifficulty;
 
-      return matchSearch && matchChapter && matchBloom;
+      return matchSearch && matchChapter && matchDifficulty;
     });
-  }, [searchTerm, selectedChapter, selectedBloom]);
+  }, [bankQuestions, existingQuestionIds, searchTerm, selectedChapter, selectedDifficulty]);
 
   if (!isOpen) return null;
 
-  // Toggle chọn / bỏ chọn 1 câu hỏi
   const handleToggleSelect = (qId) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -72,7 +135,6 @@ export default function SelectQuestionsModal({
     });
   };
 
-  // Chọn tất cả các câu đang hiển thị
   const handleToggleSelectAll = () => {
     if (selectedIds.size === filteredQuestions.length && filteredQuestions.length > 0) {
       setSelectedIds(new Set());
@@ -81,9 +143,8 @@ export default function SelectQuestionsModal({
     }
   };
 
-  // Xác nhận thêm các câu đã chọn
   const handleConfirmAdd = () => {
-    const selectedList = INITIAL_QUESTIONS.filter((q) => selectedIds.has(q.id));
+    const selectedList = bankQuestions.filter((q) => selectedIds.has(q.id));
     if (selectedList.length > 0) {
       onAddSelected(selectedList);
       setSelectedIds(new Set());
@@ -108,7 +169,9 @@ export default function SelectQuestionsModal({
               Chọn câu hỏi từ Ngân hàng câu hỏi
             </h2>
             <div className="ee-modal-subrow">
-              <span className="ee-modal-badge">Môn: Toán học THPT</span>
+              <span className="ee-modal-badge">
+                Môn: {subjectName || 'Chưa xác định'}
+              </span>
               <span className="ee-modal-subtext">
                 Kho câu hỏi có sẵn • Hiện có trong đề: {existingCount} câu
               </span>
@@ -128,12 +191,11 @@ export default function SelectQuestionsModal({
 
         {/* 2. FILTER & SEARCH TOOLBAR */}
         <div className="ee-modal-toolbar">
-          {/* Search box */}
           <div className="ee-modal-search-box">
             <IconSearch width={16} height={16} color="#76777D" />
             <input
               type="text"
-              placeholder="Tìm kiếm nội dung câu hỏi hoặc mã câu (#MATH-12-...)..."
+              placeholder="Tìm kiếm nội dung câu hỏi hoặc mã câu (Q-0001)..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="ee-modal-search-input"
@@ -149,28 +211,28 @@ export default function SelectQuestionsModal({
             )}
           </div>
 
-          {/* Filters */}
           <div className="ee-modal-filters">
             <select
               value={selectedChapter}
               onChange={(e) => setSelectedChapter(e.target.value)}
               className="ee-modal-select"
             >
-              {FILTER_OPTIONS.chapters.map((chap) => (
-                <option key={chap.value} value={chap.value}>
-                  {chap.label}
+              <option value="all">Tất cả các chương</option>
+              {chapters.map((chap) => (
+                <option key={chap.id} value={String(chap.id)}>
+                  {chap.name}
                 </option>
               ))}
             </select>
 
             <select
-              value={selectedBloom}
-              onChange={(e) => setSelectedBloom(e.target.value)}
+              value={selectedDifficulty}
+              onChange={(e) => setSelectedDifficulty(e.target.value)}
               className="ee-modal-select"
             >
-              {FILTER_OPTIONS.bloomLevels.map((lvl) => (
+              {DIFFICULTY_OPTIONS.map((lvl) => (
                 <option key={lvl.value} value={lvl.value}>
-                  {lvl.label === 'Mức độ' ? 'Tất cả mức độ Bloom' : lvl.label}
+                  {lvl.label}
                 </option>
               ))}
             </select>
@@ -184,7 +246,7 @@ export default function SelectQuestionsModal({
               type="checkbox"
               checked={isAllSelected}
               onChange={handleToggleSelectAll}
-              disabled={filteredQuestions.length === 0}
+              disabled={filteredQuestions.length === 0 || isLoading}
             />
             <span className="ee-modal-select-all-text">
               {isAllSelected ? 'Bỏ chọn tất cả' : `Chọn tất cả (${filteredQuestions.length} câu)`}
@@ -199,23 +261,31 @@ export default function SelectQuestionsModal({
 
         {/* 4. SCROLLABLE QUESTION LIST */}
         <div className="ee-modal-question-list">
-          {filteredQuestions.length === 0 ? (
+          {isLoading ? (
+            <div className="ee-modal-empty-state">
+              <p className="ee-modal-empty-text">Đang tải câu hỏi từ Ngân hàng câu hỏi...</p>
+            </div>
+          ) : filteredQuestions.length === 0 ? (
             <div className="ee-modal-empty-state">
               <span className="ee-modal-empty-icon">🔍</span>
               <p className="ee-modal-empty-text">
-                Không tìm thấy câu hỏi nào phù hợp với bộ lọc hiện tại.
+                {bankQuestions.length === 0
+                  ? 'Ngân hàng câu hỏi của môn học này chưa có câu hỏi nào.'
+                  : 'Không có thêm câu hỏi nào phù hợp (hoặc tất cả đã có trong đề).'}
               </p>
-              <button
-                type="button"
-                className="ee-modal-btn-reset"
-                onClick={() => {
-                  setSearchTerm('');
-                  setSelectedChapter('all');
-                  setSelectedBloom('all');
-                }}
-              >
-                Đặt lại bộ lọc
-              </button>
+              {(searchTerm || selectedChapter !== 'all' || selectedDifficulty !== 'all') && (
+                <button
+                  type="button"
+                  className="ee-modal-btn-reset"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setSelectedChapter('all');
+                    setSelectedDifficulty('all');
+                  }}
+                >
+                  Đặt lại bộ lọc
+                </button>
+              )}
             </div>
           ) : (
             filteredQuestions.map((q) => {
@@ -231,7 +301,7 @@ export default function SelectQuestionsModal({
                       <input
                         type="checkbox"
                         checked={isSelected}
-                        onChange={() => {}} // Đã được xử lý bởi onClick của thẻ cha
+                        onChange={() => {}}
                         className="ee-modal-q-checkbox"
                       />
                       <span className="ee-modal-q-code">{q.code}</span>
@@ -241,13 +311,11 @@ export default function SelectQuestionsModal({
                       <span className="ee-modal-q-chapter">{q.chapter}</span>
                     </div>
 
-                    <span className="ee-modal-q-author">Tác giả: {q.author || 'Tổ Toán'}</span>
+                    <span className="ee-modal-q-author">Tác giả: {q.author}</span>
                   </div>
 
-                  {/* Question Content */}
                   <p className="ee-modal-q-content">{q.content}</p>
 
-                  {/* Options Preview */}
                   {q.options && q.options.length > 0 && (
                     <div className="ee-modal-options-grid">
                       {q.options.map((opt) => (

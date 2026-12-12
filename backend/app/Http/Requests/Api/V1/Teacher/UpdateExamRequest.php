@@ -22,6 +22,7 @@ class UpdateExamRequest extends FormRequest
 
         return [
             'subject_id' => ['sometimes', 'required', 'integer', 'exists:subjects,id'],
+            'chapter_id' => ['sometimes', 'nullable', 'integer', 'exists:chapters,id'],
             'code' => [
                 'nullable',
                 'string',
