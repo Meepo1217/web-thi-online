@@ -15,6 +15,33 @@ class StoreQuestionRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $answers = $this->input('answers');
+
+        if (is_string($answers)) {
+            $decoded = json_decode($answers, true);
+            if (is_array($decoded)) {
+                $answers = $decoded;
+            }
+        }
+
+        if (is_array($answers)) {
+            $answers = array_map(function (mixed $item): mixed {
+                if (is_array($item) && array_key_exists('is_correct', $item) && is_string($item['is_correct'])) {
+                    $normalized = filter_var($item['is_correct'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    if ($normalized !== null) {
+                        $item['is_correct'] = $normalized;
+                    }
+                }
+
+                return $item;
+            }, $answers);
+
+            $this->merge(['answers' => $answers]);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -25,13 +52,26 @@ class StoreQuestionRequest extends FormRequest
             'chapter_id' => ['nullable', 'integer', 'exists:chapters,id'],
             'content' => ['required', 'string'],
             'difficulty' => ['required', 'string', Rule::enum(QuestionDifficulty::class)],
-            'image' => ['nullable', 'string', 'max:255'],
+            'image' => ['nullable', 'string', 'max:500'],
+            'image_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'explanation' => ['nullable', 'string'],
             'status' => ['nullable', 'string', Rule::in(['active', 'draft', 'archived'])],
             'answers' => ['required', 'array', 'size:4'],
             'answers.*.content' => ['required', 'string'],
             'answers.*.is_correct' => ['required', 'boolean'],
             'answers.*.order' => ['nullable', 'integer', 'min:1', 'max:4'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'image_file.image' => 'Tệp tải lên phải là hình ảnh hợp lệ.',
+            'image_file.mimes' => 'Chỉ hỗ trợ định dạng ảnh JPG, JPEG, PNG, WEBP hoặc GIF.',
+            'image_file.max' => 'Kích thước ảnh tối đa là 5MB.',
         ];
     }
 

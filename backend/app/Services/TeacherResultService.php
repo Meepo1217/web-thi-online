@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Enums\ExamResultStatus;
 use App\Models\ExamResult;
 use App\Models\ExamSession;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class TeacherResultService extends BaseService
@@ -12,7 +14,7 @@ class TeacherResultService extends BaseService
     /**
      * @param  array<string, mixed>  $filters
      */
-    public function paginateSessionSummaries(array $filters = []): LengthAwarePaginator
+    public function paginateSessionSummaries(User $actor, array $filters = []): LengthAwarePaginator
     {
         $perPage = min(max((int) ($filters['per_page'] ?? 15), 1), 100);
         $search = trim((string) ($filters['search'] ?? ''));
@@ -24,6 +26,7 @@ class TeacherResultService extends BaseService
         ];
 
         $paginator = ExamSession::query()
+            ->visibleTo($actor)
             ->with(['exam:id,subject_id,code,title,pass_score,total_questions', 'exam.subject:id,code,name'])
             ->withCount([
                 'results',
@@ -119,8 +122,17 @@ class TeacherResultService extends BaseService
     /**
      * @param  array<string, mixed>  $filters
      */
-    public function paginateResultsBySession(ExamSession $session, array $filters = []): LengthAwarePaginator
+    public function paginateResultsBySession(User $actor, ExamSession $session, array $filters = []): LengthAwarePaginator
     {
+        $canAccessSession = ExamSession::query()
+            ->visibleTo($actor)
+            ->whereKey($session->id)
+            ->exists();
+
+        if (! $canAccessSession) {
+            throw new AuthorizationException('Bạn không có quyền xem kết quả của ca thi này.');
+        }
+
         $perPage = min(max((int) ($filters['per_page'] ?? 15), 1), 100);
         $search = trim((string) ($filters['search'] ?? ''));
 

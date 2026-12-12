@@ -119,10 +119,12 @@ export default function TeacherSettings() {
           ...prev,
           profile: {
             ...prev.profile,
+            teacherId: apiUser.id ? `GV-${String(apiUser.id).padStart(4, '0')}` : prev.profile.teacherId,
             name: apiUser.name || prev.profile.name,
             email: apiUser.email || prev.profile.email,
-            phone: apiUser.phone || prev.profile.phone,
-            gender: GENDER_FROM_API[apiUser.gender] || prev.profile.gender,
+            phone: apiUser.phone || '',
+            gender: GENDER_FROM_API[apiUser.gender] || 'Nam',
+            roleLabel: apiUser.role === 'admin' ? 'Quản trị viên' : 'Giảng viên',
           },
         }));
       })

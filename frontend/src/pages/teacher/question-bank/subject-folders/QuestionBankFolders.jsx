@@ -4,15 +4,9 @@ import QuestionBankHeader from './QuestionBankHeader';
 import QuestionBankKpiCards from './QuestionBankKpiCards';
 import QuestionBankFilterBar from './QuestionBankFilterBar';
 import SubjectFolderCard from './SubjectFolderCard';
-import RecentFoldersWidget from './RecentFoldersWidget';
-import ContributionChartWidget from './ContributionChartWidget';
 import CreateFolderModal from './CreateFolderModal';
 import DeleteFolderModal from './DeleteFolderModal';
-import {
-  QUESTION_METRICS,
-  RECENT_ACCESSED_FOLDERS,
-  CONTRIBUTION_ANALYTICS,
-} from './questionBankData';
+import { QUESTION_METRICS } from './questionBankData';
 import {
   subjectService,
   mapSubjectToFolderCard,
@@ -43,6 +37,8 @@ export default function QuestionBankFolders() {
 
   const syncMetrics = useCallback((mappedFolders) => {
     const totalQuestions = mappedFolders.reduce((sum, item) => sum + (item.questionsCount || 0), 0);
+    const totalChapters = mappedFolders.reduce((sum, item) => sum + (item.chaptersCount || 0), 0);
+    const activeSubjects = mappedFolders.filter((item) => (item.questionsCount || 0) > 0).length;
     setMetrics((prev) => ({
       ...prev,
       totalFolders: {
@@ -53,7 +49,12 @@ export default function QuestionBankFolders() {
       totalQuestions: {
         ...prev.totalQuestions,
         value: totalQuestions.toLocaleString('vi-VN'),
-        subtext: 'Đồng bộ từ Supabase',
+        subtext: 'Đồng bộ từ CSDL',
+      },
+      questionStatus: {
+        label: 'PHÂN BỔ CHƯƠNG & MÔN',
+        approved: `${totalChapters} CHƯƠNG`,
+        pending: `${activeSubjects}/${mappedFolders.length} MÔN CÓ CÂU HỎI`,
       },
     }));
   }, []);
@@ -83,7 +84,10 @@ export default function QuestionBankFolders() {
 
   // Xử lý mở thư mục môn học (chuyển sang Màn hình Danh sách chương)
   const handleOpenFolder = (folderId) => {
-    navigate(`/teacher/questions/${folderId}`);
+    const folder = folders.find((f) => String(f.id) === String(folderId));
+    navigate(`/teacher/questions/${folderId}`, {
+      state: folder ? { subjectTitle: folder.title, subjectCode: folder.code } : undefined,
+    });
   };
 
   // Mở popup xác nhận xóa thư mục
@@ -223,27 +227,7 @@ export default function QuestionBankFolders() {
         </div>
       )}
 
-      {/* 5. Bottom Analytics & Recent Activity Split */}
-      <div className="qb-bottom-split-row">
-        <RecentFoldersWidget
-          recentFolders={folders.slice(0, 3).map((f) => ({
-            id: f.id,
-            title: `${f.code} • ${f.title}`,
-            desc: `${f.chaptersCount ?? 0} chương • ${f.totalQuestions}`,
-            time: f.createdAt ? new Date(f.createdAt).toLocaleDateString('vi-VN') : 'Mới nhất',
-            iconColor: f.accentColor,
-          }))}
-          onOpenFolder={handleOpenFolder}
-          onViewAllHistory={() => fetchSubjects()}
-        />
-
-        <ContributionChartWidget
-          analytics={CONTRIBUTION_ANALYTICS}
-          onOpenKpiDetail={() => alert('Xem chi tiết chỉ số KPI biên soạn')}
-        />
-      </div>
-
-      {/* 6. Popup Tạo thư mục môn học mới */}
+      {/* 5. Popup Tạo thư mục môn học mới */}
       <CreateFolderModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}

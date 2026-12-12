@@ -3,7 +3,7 @@ import { IconOverview } from '../../../../components/ui/icons';
 
 /**
  * QuestionMetaCard
- * Thẻ hiển thị thông tin học thuật (Mã, Khối, Mức độ Bloom, Tác giả, Thẻ phân loại)
+ * Thẻ hiển thị thông tin học thuật (Mã câu, Môn học, Chương, Mức độ, Tác giả)
  */
 export default function QuestionMetaCard({ question }) {
   return (
@@ -22,40 +22,33 @@ export default function QuestionMetaCard({ question }) {
           <span className="qd-meta-val-bold">{question.code}</span>
         </div>
 
-        {/* Row 2: Khối kiến thức */}
+        {/* Row 2: Môn học */}
         <div className="qd-meta-row">
           <span className="qd-meta-label">Môn học:</span>
-          <div className="qd-meta-subject-val">
-            <span className="qd-grade-circle">{question.grade}</span>
-            <span>{question.subjectName}</span>
-          </div>
+          <span className="qd-meta-val-bold">{question.subjectName || 'Chưa phân môn'}</span>
         </div>
 
-        {/* Row 3: Mức độ Bloom */}
+        {/* Row 3: Chuyên đề / Chương */}
+        <div className="qd-meta-row">
+          <span className="qd-meta-label">Chương:</span>
+          <span>{question.chapter || 'Không phân chương'}</span>
+        </div>
+
+        {/* Row 4: Mức độ */}
         <div className="qd-meta-row">
           <span className="qd-meta-label">Mức độ:</span>
           <span className="qd-bloom-badge">{question.bloom}</span>
         </div>
 
-        {/* Row 4: Tác giả */}
+        {/* Row 5: Tác giả */}
         <div className="qd-meta-row qd-meta-row-author">
           <span className="qd-meta-label">Tác giả:</span>
           <div className="qd-author-details">
-            <span className="qd-author-name">{question.author}</span>
-            <span className="qd-author-date">Cập nhật: {question.updatedAt}</span>
+            <span className="qd-author-name">{question.author || 'Giảng viên'}</span>
+            {question.updatedAt && (
+              <span className="qd-author-date">Cập nhật: {question.updatedAt}</span>
+            )}
           </div>
-        </div>
-      </div>
-
-      {/* Tags Cluster */}
-      <div className="qd-tags-section">
-        <span className="qd-tags-title">Thẻ phân loại (Tags):</span>
-        <div className="qd-tags-cloud">
-          {question.tags?.map((tag, idx) => (
-            <span key={idx} className="qd-tag-chip">
-              {tag}
-            </span>
-          ))}
         </div>
       </div>
     </div>

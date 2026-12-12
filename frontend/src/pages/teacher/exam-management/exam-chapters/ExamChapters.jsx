@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import SubjectBreadcrumb from '../../question-bank/subject-chapters/SubjectBreadcrumb';
 import SubjectHeaderCard from '../../question-bank/subject-chapters/SubjectHeaderCard';
 import ChapterCard from '../../question-bank/subject-chapters/ChapterCard';
@@ -20,13 +20,14 @@ import '../../question-bank/subject-chapters/subject-chapters.css';
 export default function ExamChapters() {
   const { subjectId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [subjectData, setSubjectData] = useState({
     subjectId,
-    code: '',
-    title: 'Đang tải...',
+    code: location.state?.subjectCode || '',
+    title: location.state?.subjectTitle || 'Chi tiết môn học',
     description: '',
-    statusTag: 'ĐANG HOẠT ĐỘNG',
+    statusTag: '',
     totalExams: 0,
   });
 
@@ -81,7 +82,7 @@ export default function ExamChapters() {
   }, [fetchSubjectAndChapters]);
 
   const handleOpenChapter = (chapter) => {
-    navigate(`/teacher/exams/${subjectData.subjectId}/list`, {
+    navigate(`/teacher/exams/${subjectData.subjectId}/chapters/${chapter.id}`, {
       state: {
         chapterId: chapter.id,
         chapterTitle: chapter.title,
@@ -243,7 +244,29 @@ export default function ExamChapters() {
             <IconFolder width={14.67} height={10.67} color="#6C757D" />
             <span className="sc-section-heading">DANH SÁCH CHƯƠNG</span>
           </div>
-          <span className="sc-section-count">{chapters.length} chương</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button
+              type="button"
+              onClick={() =>
+                navigate(`/teacher/exams/${subjectData.subjectId}/list`, {
+                  state: { subjectTitle: subjectData.title },
+                })
+              }
+              style={{
+                padding: '4px 10px',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                color: '#0051D5',
+                background: '#EFF4FF',
+                border: '1px solid #D3E4FE',
+                borderRadius: '6px',
+                cursor: 'pointer',
+              }}
+            >
+              Xem tất cả đề ({subjectData.totalExams})
+            </button>
+            <span className="sc-section-count">{chapters.length} chương</span>
+          </div>
         </div>
 
         {isLoading ? (
@@ -255,8 +278,8 @@ export default function ExamChapters() {
             {chapters.map((chap) => (
               <ChapterCard
                 key={chap.id}
-                chapter={chap}
-                unitLabel="câu hỏi"
+                chapter={{ ...chap, questionCount: chap.examCount ?? 0 }}
+                unitLabel="đề thi"
                 onOpenChapter={handleOpenChapter}
                 onEditChapter={handleEditChapter}
                 onDeleteChapter={handleDeleteChapter}

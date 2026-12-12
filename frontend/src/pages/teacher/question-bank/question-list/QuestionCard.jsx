@@ -118,15 +118,33 @@ export default function QuestionCard({
             </div>
 
             <div className="ql-metadata-right">
-              <span className="ql-author-info">
-                {question.author} • {question.date}
-              </span>
+              {(question.author || question.date) && (
+                <span className="ql-author-info">
+                  {[question.author, question.date].filter(Boolean).join(' • ')}
+                </span>
+              )}
             </div>
           </div>
 
-          {/* Nội dung câu hỏi (hỗ trợ công thức) */}
+          {/* Nội dung câu hỏi */}
           <div className="ql-question-content">
-            <p>{question.content}</p>
+            <p style={{ whiteSpace: 'pre-wrap' }}>{question.content}</p>
+            {question.imageUrl && (
+              <div style={{ marginTop: '10px' }}>
+                <img
+                  src={question.imageUrl}
+                  alt="Ảnh minh họa câu hỏi"
+                  style={{
+                    maxWidth: '280px',
+                    maxHeight: '160px',
+                    objectFit: 'contain',
+                    borderRadius: '8px',
+                    border: '1px solid #E2E8F0',
+                    background: '#F8FAFC',
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {/* Phần lựa chọn theo loại câu hỏi */}

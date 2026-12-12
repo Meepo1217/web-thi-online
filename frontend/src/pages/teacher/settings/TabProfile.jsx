@@ -1,24 +1,22 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  IconUser,
-  IconCheck,
   IconCamera,
   IconSave,
 } from '../../../components/ui/icons';
 
 const AVATAR_COLORS = [
-  '#0051D5', // Deep Blue
-  '#2563EB', // Blue
-  '#0D9488', // Teal
-  '#059669', // Emerald
-  '#7C3AED', // Purple
-  '#EA580C', // Orange
-  '#BE185D', // Pink
-  '#334155', // Slate
+  '#0051D5',
+  '#2563EB',
+  '#0D9488',
+  '#059669',
+  '#7C3AED',
+  '#EA580C',
+  '#BE185D',
+  '#334155',
 ];
 
 /**
- * TabProfile - Quản lý thông tin cá nhân & hồ sơ giảng viên
+ * TabProfile - Quản lý hồ sơ giảng viên (đồng bộ đúng các trường trong bảng users)
  */
 export default function TabProfile({
   profileData,
@@ -29,6 +27,10 @@ export default function TabProfile({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef(null);
 
+  useEffect(() => {
+    setFormData({ ...profileData });
+  }, [profileData]);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -38,7 +40,7 @@ export default function TabProfile({
     setFormData((prev) => ({
       ...prev,
       avatarColor: color,
-      avatarImg: '', // Nếu chọn màu thì bỏ ảnh tùy biến
+      avatarImg: '',
     }));
   };
 
@@ -66,13 +68,14 @@ export default function TabProfile({
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
-    setTimeout(() => {
-      onSave(formData);
+    try {
+      await onSave(formData);
+    } finally {
       setIsSubmitting(false);
-    }, 200);
+    }
   };
 
   const getInitials = (name) => {
@@ -89,7 +92,7 @@ export default function TabProfile({
           <div className="ts-card-title-group">
             <h3 className="ts-card-title">Hồ sơ cá nhân & Thông tin giảng viên</h3>
             <p className="ts-card-subtitle">
-              Cập nhật thông tin nhận diện giảng viên trên toàn bộ hệ thống thi trực tuyến
+              Cập nhật thông tin tài khoản đồng bộ trực tiếp với cơ sở dữ liệu
             </p>
           </div>
         </div>
@@ -143,7 +146,7 @@ export default function TabProfile({
             </div>
 
             <div className="ts-avatar-hint">
-              Hỗ trợ PNG, JPG, WEBP tối đa 5MB. Hoặc chọn màu nền nhận diện:
+              Chọn ảnh từ máy hoặc chọn màu nền nhận diện:
             </div>
 
             <div className="ts-color-swatches">
@@ -161,107 +164,66 @@ export default function TabProfile({
           </div>
         </div>
 
-        {/* Lưới các trường thông tin */}
+        {/* Lưới các trường khớp 100% bảng users */}
         <div className="ts-form-grid">
           {/* Họ và tên */}
           <div className="ts-form-group">
             <label className="ts-form-label">
-              <span>Họ và tên giảng viên *</span>
+              <span>Họ và tên *</span>
             </label>
             <input
               type="text"
               name="name"
               required
-              value={formData.name}
+              value={formData.name || ''}
               onChange={handleChange}
               className="ts-form-input"
-              placeholder="VD: ThS. Nguyễn Văn A"
+              placeholder="Nhập họ và tên giảng viên"
             />
           </div>
 
-          {/* Mã cán bộ / Giảng viên */}
+          {/* Mã tài khoản */}
           <div className="ts-form-group">
             <label className="ts-form-label">
-              <span>Mã cán bộ / Giảng viên</span>
-              <span className="ts-form-label-tag">Đã xác thực</span>
+              <span>Mã tài khoản</span>
+              <span className="ts-form-label-tag">Cố định</span>
             </label>
             <input
               type="text"
               name="teacherId"
               readOnly
-              value={formData.teacherId || 'GV2024-MATH01'}
+              value={formData.teacherId || ''}
               className="ts-form-input font-mono"
-              title="Mã giảng viên do ban quản trị cấp cố định"
-            />
-            <span className="ts-form-help">Mã định danh cán bộ do Nhà trường cấp cố định.</span>
-          </div>
-
-          {/* Học hàm / Học vị */}
-          <div className="ts-form-group">
-            <label className="ts-form-label">
-              <span>Học hàm / Học vị *</span>
-            </label>
-            <select
-              name="degree"
-              value={formData.degree || 'Thạc sĩ (ThS.)'}
-              onChange={handleChange}
-              className="ts-form-select"
-            >
-              <option value="Thạc sĩ (ThS.)">Thạc sĩ (ThS.)</option>
-              <option value="Tiến sĩ (TS.)">Tiến sĩ (TS.)</option>
-              <option value="Phó Giáo sư (PGS.TS)">Phó Giáo sư (PGS.TS)</option>
-              <option value="Giáo sư (GS.TS)">Giáo sư (GS.TS)</option>
-              <option value="Cử nhân / Kỹ sư">Cử nhân / Kỹ sư</option>
-              <option value="Giảng viên chính">Giảng viên chính</option>
-            </select>
-          </div>
-
-          {/* Tổ chuyên môn / Bộ môn */}
-          <div className="ts-form-group">
-            <label className="ts-form-label">
-              <span>Bộ môn / Tổ chuyên môn *</span>
-            </label>
-            <input
-              type="text"
-              name="department"
-              required
-              value={formData.department}
-              onChange={handleChange}
-              className="ts-form-input"
-              placeholder="VD: Tổ Toán học THPT"
             />
           </div>
 
-          {/* Email công tác */}
+          {/* Email đăng nhập */}
           <div className="ts-form-group">
             <label className="ts-form-label">
-              <span>Email công tác *</span>
+              <span>Email đăng nhập</span>
               <span className="ts-form-label-tag">Chính thức</span>
             </label>
             <input
               type="email"
               name="email"
-              required
-              value={formData.email}
-              onChange={handleChange}
+              readOnly
+              value={formData.email || ''}
               className="ts-form-input"
-              placeholder="teacher@hubt.edu.vn"
             />
-            <span className="ts-form-help">Dùng để nhận báo cáo ca thi và khôi phục tài khoản.</span>
           </div>
 
           {/* Số điện thoại */}
           <div className="ts-form-group">
             <label className="ts-form-label">
-              <span>Số điện thoại liên hệ *</span>
+              <span>Số điện thoại liên hệ</span>
             </label>
             <input
               type="tel"
               name="phone"
-              value={formData.phone}
+              value={formData.phone || ''}
               onChange={handleChange}
               className="ts-form-input"
-              placeholder="0987 654 321"
+              placeholder="Nhập số điện thoại liên hệ"
             />
           </div>
 
@@ -282,32 +244,16 @@ export default function TabProfile({
             </select>
           </div>
 
-          {/* Ngày sinh */}
+          {/* Vai trò & Ngày tham gia */}
           <div className="ts-form-group">
             <label className="ts-form-label">
-              <span>Ngày sinh</span>
+              <span>Vai trò hệ thống</span>
             </label>
             <input
-              type="date"
-              name="birthDate"
-              value={formData.birthDate || '1985-08-15'}
-              onChange={handleChange}
+              type="text"
+              readOnly
+              value={formData.roleLabel || 'Giảng viên'}
               className="ts-form-input"
-            />
-          </div>
-
-          {/* Giới thiệu tóm tắt / Bio */}
-          <div className="ts-form-group col-full">
-            <label className="ts-form-label">
-              <span>Giới thiệu chuyên môn & Hướng nghiên cứu</span>
-            </label>
-            <textarea
-              name="bio"
-              rows={3}
-              value={formData.bio}
-              onChange={handleChange}
-              className="ts-form-textarea"
-              placeholder="Mô tả kinh nghiệm giảng dạy, môn phụ trách, đề tài nghiên cứu..."
             />
           </div>
         </div>

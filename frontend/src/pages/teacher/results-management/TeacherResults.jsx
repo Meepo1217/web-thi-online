@@ -15,6 +15,7 @@ import {
 import TeacherResultDetailModal from './TeacherResultDetailModal';
 import ExamResultPage from '../../student/ExamResultPage';
 import { resultService } from '../../../services/resultService';
+import { getApiErrorMessage } from '../../../services/apiClient';
 import './teacher-results.css';
 
 function computeRank(score) {
@@ -642,10 +643,58 @@ export default function TeacherResults() {
     }
   };
 
-  // Xem chi tiết bài làm của 1 sinh viên (kế thừa màn hình ExamResultPage)
-  const handleViewDetail = (submission) => {
-    setViewingStudent(submission);
+  // Xem chi tiết bài làm của 1 sinh viên từ API thật GET /api/v1/teacher/results/{id}
+  const handleViewDetail = async (submission) => {
+    setViewingStudent({
+      ...submission,
+      questions: [],
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    try {
+      const res = await resultService.getResultDetail(submission.id);
+      const detail = res?.data;
+      if (!detail) return;
+
+      const OPTION_KEYS = ['A', 'B', 'C', 'D'];
+      const mappedQuestions = Array.isArray(detail.questions)
+        ? detail.questions.map((q, idx) => {
+            const state = q.state === 'correct' ? 'correct' : q.state === 'wrong' ? 'wrong' : 'skip';
+            const earned = Number(q.score_earned ?? 0).toFixed(2);
+            const maxPts = Number(q.score ?? 1).toFixed(2);
+            return {
+              id: q.order || idx + 1,
+              status: state,
+              title: q.content || '',
+              mathSnippet: '',
+              points: state === 'correct' ? `+${earned} ĐIỂM` : `0.00 / ${maxPts} ĐIỂM`,
+              options: (q.answers || []).map((ans, i) => ({
+                key: OPTION_KEYS[i] || String(i + 1),
+                text: ans.content,
+                isChosen: Number(ans.id) === Number(q.selected_answer_id),
+                isCorrect: Boolean(ans.is_correct),
+              })),
+              solution: q.explanation || '',
+            };
+          })
+        : [];
+
+      const summary = detail.summary || {};
+      setViewingStudent((prev) =>
+        prev && prev.id === submission.id
+          ? {
+              ...prev,
+              correctCount: summary.correct_count ?? prev.correctCount,
+              wrongCount: summary.wrong_count ?? prev.wrongCount,
+              skipCount: summary.skipped_count ?? prev.skipCount,
+              totalQuestions: summary.total_questions ?? mappedQuestions.length ?? prev.totalQuestions,
+              questions: mappedQuestions,
+            }
+          : prev
+      );
+    } catch {
+      // Giữ thông tin tổng quan nếu không tải được chi tiết từng câu
+    }
   };
 
   // Reset bộ lọc sinh viên
@@ -655,46 +704,23 @@ export default function TeacherResults() {
     setSelectedScoreRank('all');
   };
 
-  // Xuất file Excel
-  const handleExportExcel = () => {
-    const rows = filteredSubmissions.map((s, index) => ({
-      STT: index + 1,
-      'Họ và tên': s.studentName,
-      MSSV: s.studentMssv,
-      Lớp: s.className,
-      'Bài thi': selectedSession ? selectedSession.title : '',
-      'Ca thi': selectedSession ? selectedSession.sessionCode : '',
-      'Thời gian nộp': s.submittedAt,
-      'Số câu đúng': `${s.correctCount}/${s.totalQuestions}`,
-      'Điểm số': s.score,
-      'Xếp loại': s.rank
-    }));
-
-    if (rows.length === 0) {
-      setToastMessage('Không có dữ liệu để xuất file Excel!');
+  // Xuất file Excel thật (2 sheet: Bảng điểm + Nhật ký vi phạm chống gian lận)
+  const handleExportExcel = async () => {
+    if (!selectedSession?.id) {
+      setToastMessage('Vui lòng chọn một ca thi để xuất báo cáo Excel!');
       setTimeout(() => setToastMessage(''), 3000);
       return;
     }
 
-    const headers = Object.keys(rows[0]).join(',');
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [
-      headers,
-      ...rows.map(row => Object.values(row).map(v => `"${v}"`).join(','))
-    ].join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    const fileName = selectedSession
-      ? `Bang_Diem_${selectedSession.id}_${new Date().toISOString().slice(0, 10)}.csv`
-      : `Bang_Diem_Thi_${new Date().toISOString().slice(0, 10)}.csv`;
-    link.setAttribute('download', fileName);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    setToastMessage('Đã xuất dữ liệu bảng điểm Excel thành công!');
-    setTimeout(() => setToastMessage(''), 3500);
+    try {
+      setToastMessage('Đang tạo file báo cáo Excel (Bảng điểm + Nhật ký vi phạm)...');
+      const fileName = await resultService.exportSessionExcel(selectedSession.id);
+      setToastMessage(`Đã xuất báo cáo Excel thành công: ${fileName}`);
+      setTimeout(() => setToastMessage(''), 3500);
+    } catch (error) {
+      setToastMessage(getApiErrorMessage(error, 'Không thể xuất file báo cáo Excel.'));
+      setTimeout(() => setToastMessage(''), 3500);
+    }
   };
 
   // Helper trả về style pill của điểm số
@@ -708,20 +734,20 @@ export default function TeacherResults() {
   // LEVEL 3: MÀN HÌNH KẾ THỪA KẾT QUẢ BÀI THI CỦA SINH VIÊN (EXAM RESULT PAGE)
   if (viewingStudent) {
     const studentExamData = {
-      title: selectedSession ? selectedSession.title : 'Đề thi thử THPT Quốc Gia - Môn Toán',
-      roomCode: selectedSession ? selectedSession.room : (viewingStudent.className || 'HA5 - P.302'),
+      title: selectedSession ? selectedSession.title : 'Chi tiết bài làm thí sinh',
+      roomCode: selectedSession ? selectedSession.room : 'Trực tuyến',
       candidateName: viewingStudent.studentName,
       candidateSBD: viewingStudent.studentMssv,
       submitTime: viewingStudent.submittedAt,
-      durationTotal: selectedSession ? selectedSession.duration : '50 phút',
-      timeSpent: viewingStudent.durationSpent || '41 phút 40 giây',
+      durationTotal: selectedSession ? selectedSession.duration : '45 phút',
+      timeSpent: viewingStudent.durationSpent || 'Chưa ghi nhận',
       totalScore: Number(viewingStudent.score).toFixed(1),
       maxScore: '10',
       correctCount: viewingStudent.correctCount,
       wrongCount: viewingStudent.wrongCount,
-      skipCount: viewingStudent.skipCount !== undefined ? viewingStudent.skipCount : (viewingStudent.totalQuestions - viewingStudent.correctCount - viewingStudent.wrongCount),
-      totalQuestions: viewingStudent.totalQuestions || 50,
-      questions: viewingStudent.questions
+      skipCount: viewingStudent.skipCount !== undefined ? viewingStudent.skipCount : Math.max(0, (viewingStudent.totalQuestions || 0) - viewingStudent.correctCount - viewingStudent.wrongCount),
+      totalQuestions: viewingStudent.totalQuestions || 0,
+      questions: viewingStudent.questions || [],
     };
 
     return (

@@ -2,17 +2,24 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const RouterContext = createContext({
   pathname: window.location.pathname || '/',
+  state: window.history.state || null,
   navigate: () => {},
   params: {},
   outlet: null
 });
 
 export function BrowserRouter({ children }) {
-  const [pathname, setPathname] = useState(window.location.pathname || '/');
+  const [locationObj, setLocationObj] = useState({
+    pathname: window.location.pathname || '/',
+    state: window.history.state || null,
+  });
 
   useEffect(() => {
     const handlePopState = () => {
-      setPathname(window.location.pathname || '/');
+      setLocationObj({
+        pathname: window.location.pathname || '/',
+        state: window.history.state || null,
+      });
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -24,16 +31,28 @@ export function BrowserRouter({ children }) {
       return;
     }
     const target = to.startsWith('/') ? to : '/' + to;
+    const nextState = options && options.state !== undefined ? options.state : null;
     if (options && options.replace) {
-      window.history.replaceState({}, '', target);
+      window.history.replaceState(nextState, '', target);
     } else {
-      window.history.pushState({}, '', target);
+      window.history.pushState(nextState, '', target);
     }
-    setPathname(target);
+    setLocationObj({
+      pathname: target,
+      state: nextState,
+    });
   };
 
   return (
-    <RouterContext.Provider value={{ pathname, navigate, params: {}, outlet: null }}>
+    <RouterContext.Provider
+      value={{
+        pathname: locationObj.pathname,
+        state: locationObj.state,
+        navigate,
+        params: {},
+        outlet: null,
+      }}
+    >
       {children}
     </RouterContext.Provider>
   );
@@ -70,7 +89,7 @@ function matchPath(routePattern, currentPath, isPrefix = false) {
 }
 
 export function Routes({ children }) {
-  const { pathname, navigate } = useContext(RouterContext);
+  const { pathname, state, navigate } = useContext(RouterContext);
 
   const routes = React.Children.toArray(children).filter(React.isValidElement);
 
@@ -119,7 +138,7 @@ export function Routes({ children }) {
         }
 
         return (
-          <RouterContext.Provider value={{ pathname, navigate, params: combinedParams, outlet: matchedChildElement }}>
+          <RouterContext.Provider value={{ pathname, state, navigate, params: combinedParams, outlet: matchedChildElement }}>
             {element}
           </RouterContext.Provider>
         );
@@ -147,13 +166,13 @@ export function Navigate({ to, replace }) {
   return null;
 }
 
-export function Link({ to, children, className, style, ...rest }) {
+export function Link({ to, state, children, className, style, ...rest }) {
   const { navigate } = useContext(RouterContext);
 
   const handleClick = (e) => {
     if (!to.startsWith('http') && !to.startsWith('mailto')) {
       e.preventDefault();
-      navigate(to);
+      navigate(to, state !== undefined ? { state } : undefined);
     }
   };
 
@@ -197,8 +216,8 @@ export function useParams() {
 }
 
 export function useLocation() {
-  const { pathname } = useContext(RouterContext);
-  return { pathname, search: '', hash: '' };
+  const { pathname, state } = useContext(RouterContext);
+  return { pathname, search: window.location.search || '', hash: window.location.hash || '', state: state || null };
 }
 
 export default {

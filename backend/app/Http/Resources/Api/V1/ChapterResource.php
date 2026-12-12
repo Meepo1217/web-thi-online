@@ -18,6 +18,7 @@ class ChapterResource extends JsonResource
             'name' => $this->name,
             'order' => $this->order,
             'questions_count' => $this->whenCounted('questions'),
+            'exams_count' => $this->whenCounted('exams'),
             'exam_criteria_count' => $this->whenCounted('examCriteria'),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

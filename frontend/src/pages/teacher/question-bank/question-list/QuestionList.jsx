@@ -7,6 +7,7 @@ import QuestionCard from './QuestionCard';
 import QuestionPagination from './QuestionPagination';
 import QuestionDeleteModal from '../question-delete/QuestionDeleteModal';
 import ImportExamFileModal from '../../exam-management/exam-edit/ImportExamFileModal';
+import AutoShuffleModal from '../subject-chapters/AutoShuffleModal';
 import {
   SUBJECT_INFO,
   FILTER_OPTIONS,
@@ -37,13 +38,16 @@ function mapApiQuestionToCard(q) {
     difficulty: q.difficulty,
     bloom: diff.bloom,
     bloomType: diff.bloomType,
-    chapter: q.chapter?.name || 'Chưa phân chương',
+    chapter: q.chapter?.name || 'Không phân chương',
     subjectId: q.subject_id,
     chapterId: q.chapter_id,
     content: q.content,
+    imageUrl: q.image_url || null,
     explanation: q.explanation || '',
+    author: q.creator?.name || 'Giảng viên',
+    date: q.created_at ? new Date(q.created_at).toLocaleDateString('vi-VN') : '',
     usageCount: q.exam_questions_count ?? 0,
-    tags: [q.subject?.code, diff.bloom].filter(Boolean),
+    tags: [q.subject?.code, q.chapter?.name, diff.bloom].filter(Boolean),
     options: answers.map((ans, idx) => ({
       id: ans.id,
       key: OPTION_KEYS[idx] || String(idx + 1),
@@ -72,7 +76,9 @@ export default function QuestionList() {
 
   const [subjectInfo, setSubjectInfo] = useState({
     ...SUBJECT_INFO,
-    name: location.state?.subjectTitle || SUBJECT_INFO.name,
+    id: subjectId || '',
+    name: location.state?.subjectTitle || '',
+    chapterTitle: location.state?.chapterTitle || '',
   });
   const [questions, setQuestions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -91,6 +97,7 @@ export default function QuestionList() {
   });
 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isShuffleModalOpen, setIsShuffleModalOpen] = useState(false);
   const [alertInfo, setAlertInfo] = useState(null);
 
   const [currentPage, setCurrentPage] = useState(1);
@@ -110,17 +117,30 @@ export default function QuestionList() {
       const rows = Array.isArray(res?.data) ? res.data : [];
       setQuestions(rows.map(mapApiQuestionToCard));
 
+      setSubjectInfo((prev) => ({
+        ...prev,
+        id: subjectId || prev.id,
+        totalQuestions: res?.meta?.total ?? rows.length,
+      }));
+
       if (subjectId && /^\d+$/.test(String(subjectId))) {
         subjectService
           .getSubjectDetail(subjectId)
           .then((subRes) => {
             if (subRes?.data) {
+              const matchedChapter = chapterId
+                ? (subRes.data.chapters || []).find((ch) => String(ch.id) === String(chapterId))
+                : null;
               setSubjectInfo((prev) => ({
                 ...prev,
+                id: subRes.data.id,
                 name: subRes.data.name,
                 code: subRes.data.code,
+                chapterTitle: matchedChapter?.name || prev.chapterTitle,
                 description: subRes.data.description || prev.description,
-                totalQuestions: subRes.data.questions_count ?? rows.length,
+                totalQuestions: chapterId
+                  ? (res?.meta?.total ?? rows.length)
+                  : (subRes.data.questions_count ?? rows.length),
               }));
             }
           })
@@ -241,11 +261,30 @@ export default function QuestionList() {
   };
 
   const handleAutoShuffle = () => {
-    navigate(subjectId ? `/teacher/questions/${subjectId}` : '/teacher/questions');
+    if (subjectId && /^\d+$/.test(String(subjectId))) {
+      setIsShuffleModalOpen(true);
+    } else {
+      navigate('/teacher/questions');
+    }
   };
 
-  const handleExport = () => {
-    alert('Đang kết xuất dữ liệu toàn bộ ngân hàng câu hỏi môn Toán học THPT...');
+  const handleExport = async () => {
+    try {
+      const params = {};
+      if (subjectId && /^\d+$/.test(String(subjectId))) {
+        params.subject_id = Number(subjectId);
+      }
+      if (chapterId && /^\d+$/.test(String(chapterId))) {
+        params.chapter_id = Number(chapterId);
+      }
+      if (searchTerm.trim()) {
+        params.search = searchTerm.trim();
+      }
+      const filename = await questionService.exportExcel(params);
+      showAlert('success', `Đã xuất ngân hàng câu hỏi ra file "${filename}" thành công!`);
+    } catch (error) {
+      showAlert('error', getApiErrorMessage(error, 'Không thể xuất ngân hàng câu hỏi ra Excel.'));
+    }
   };
 
   const handleDownloadTemplate = () => {
@@ -259,21 +298,20 @@ export default function QuestionList() {
     }, 3500);
   };
 
-  const handleImportSuccess = (importedQuestions, mode, fileName) => {
-    if (mode === 'replace') {
-      setQuestions(importedQuestions);
-      setSelectedIds([]);
-      showAlert(
-        'success',
-        `Đã thay thế toàn bộ ngân hàng câu hỏi bằng ${importedQuestions.length} câu hỏi từ tệp "${fileName}"!`
-      );
-    } else {
-      setQuestions((prev) => [...importedQuestions, ...prev]);
-      showAlert(
-        'success',
-        `Đã nạp thành công ${importedQuestions.length} câu hỏi từ tệp "${fileName}" vào ngân hàng câu hỏi!`
-      );
-    }
+  const handleImportSuccess = (result) => {
+    const importedCount = result?.importedCount ?? 0;
+    const fileName = result?.fileName || 'Excel';
+    const mode = result?.mode || 'append';
+
+    setSelectedIds([]);
+    fetchQuestions();
+    showAlert(
+      'success',
+      result?.message ||
+        (mode === 'replace'
+          ? `Đã thay thế ngân hàng bằng ${importedCount} câu hỏi từ tệp "${fileName}"!`
+          : `Đã nhập thành công ${importedCount} câu hỏi từ tệp "${fileName}" vào ngân hàng câu hỏi!`)
+    );
   };
 
   const handleViewDetail = (question) => {
@@ -403,20 +441,20 @@ export default function QuestionList() {
       <QuestionPagination
         currentPage={currentPage}
         pageSize={pageSize}
-        totalItems={1420}
-        totalPages={142}
+        totalItems={filteredQuestions.length}
+        totalPages={Math.max(1, Math.ceil(filteredQuestions.length / pageSize))}
         onPageChange={setCurrentPage}
         onPageSizeChange={setPageSize}
       />
 
-      {/* 6. Popup xác nhận xóa câu hỏi chuẩn Figma */}
+      {/* 6. Popup xác nhận xóa câu hỏi */}
       <QuestionDeleteModal
         isOpen={deleteModalState.isOpen}
         question={
           deleteModalState.target || {
-            code: selectedIds[0] || 'MATH-12-0482',
-            linkedExamsCount: selectedIds.length > 1 ? selectedIds.length * 2 : 3,
-            studentSubmissionsCount: '1,420',
+            code: `${selectedIds.length} câu hỏi đã chọn`,
+            linkedExamsCount: 0,
+            studentSubmissionsCount: '0',
           }
         }
         onConfirm={handleConfirmDelete}
@@ -425,16 +463,30 @@ export default function QuestionList() {
         }
       />
 
-      {/* 7. Popup đẩy file câu hỏi lên ngân hàng */}
+      {/* 7. Popup nhập câu hỏi từ Excel / Word vào ngân hàng */}
       <ImportExamFileModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
         onImportSuccess={handleImportSuccess}
         currentCount={questions.length}
-        title="Đẩy file câu hỏi lên Ngân hàng câu hỏi"
-        subtitle="Hỗ trợ file Word (.docx), Excel (.xlsx), PDF hoặc Text"
-        badgeText="Nhập câu hỏi ngân hàng"
+        title="Nhập câu hỏi từ file Excel / Word vào Ngân hàng"
+        subtitle="Hỗ trợ file Excel (.xlsx, .xls) và Word (.docx) theo đúng khung mẫu chuẩn"
+        badgeText="Nhập Excel / Word"
         targetName="ngân hàng câu hỏi"
+        templateType="questions"
+        subjectId={subjectId}
+        chapterId={chapterId}
+      />
+
+      {/* 8. Popup Trộn đề thi tự động */}
+      <AutoShuffleModal
+        isOpen={isShuffleModalOpen}
+        onClose={() => setIsShuffleModalOpen(false)}
+        subject={{
+          subjectId,
+          code: subjectInfo.code,
+          title: subjectInfo.name,
+        }}
       />
     </div>
   );

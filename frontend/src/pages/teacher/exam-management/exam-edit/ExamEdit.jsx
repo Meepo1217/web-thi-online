@@ -1,6 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { INITIAL_EXAM_EDIT_DATA } from './examEditData';
 import ExamEditHeaderBar from './ExamEditHeaderBar';
 import ExamEditMetadataCard from './ExamEditMetadataCard';
 import ExamEditQuestionEditor from './ExamEditQuestionEditor';
@@ -9,191 +8,276 @@ import ExamEditMatrixSidebar from './ExamEditMatrixSidebar';
 import ExamEditBottomBar from './ExamEditBottomBar';
 import SelectQuestionsModal from './SelectQuestionsModal';
 import ImportExamFileModal from './ImportExamFileModal';
+import ExportExamModal from './ExportExamModal';
 import { IconFileText, IconEdit } from '../../../../components/ui/icons';
+import { examService } from '../../../../services/examService';
+import { questionService } from '../../../../services/questionService';
+import { getApiErrorMessage } from '../../../../services/apiClient';
 import './exam-edit.css';
 
+const OPTION_KEYS = ['A', 'B', 'C', 'D'];
+const DIFF_LABELS = {
+  easy: 'Dễ (Nhận biết)',
+  medium: 'Trung bình (Thông hiểu)',
+  hard: 'Khó (Vận dụng)',
+};
+
+function mapApiQuestionToEditItem(q, idx) {
+  const answers = Array.isArray(q.answers)
+    ? [...q.answers].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    : [];
+
+  const options = OPTION_KEYS.map((letter, i) => {
+    const ans = answers[i];
+    return {
+      id: letter,
+      answerId: ans?.id || null,
+      text: ans?.content || '',
+      isCorrect: Boolean(ans?.is_correct),
+    };
+  });
+
+  const correctOption = options.find((o) => o.isCorrect)?.id || 'A';
+  const scoreVal = Number(q.exam_score ?? 1);
+
+  return {
+    id: q.id,
+    questionId: q.id,
+    number: idx + 1,
+    score: scoreVal,
+    difficulty: q.difficulty || 'medium',
+    type: 'Trắc nghiệm 4 đáp án',
+    points: `${scoreVal.toFixed(2)} Điểm`,
+    bloom: DIFF_LABELS[q.difficulty] || 'Trung bình (Thông hiểu)',
+    stem: q.content || '',
+    correctOption,
+    isCompleted: Boolean(q.content),
+    isDirty: false,
+    options,
+  };
+}
+
 /**
- * ExamEdit - Màn hình Sửa đề thi (Exam Edit)
- * Tính năng nổi bật:
- * 1. Chế độ xem linh hoạt:
- *    - 📑 Dạng danh sách chi tiết (xếp các câu thành danh sách giống như xem chi tiết câu hỏi/đề thi)
- *    - ✏️ Dạng soạn thảo chuyên sâu từng câu
- * 2. Popup chọn câu hỏi từ Ngân hàng câu hỏi (khi ấn "+ Thêm câu hỏi mới")
- * 3. Ma trận câu hỏi 4x4 bên phải đồng bộ và điều hướng nhanh
+ * ExamEdit - Màn hình Chỉnh sửa đề thi nối 100% API thật
+ * - GET /api/v1/teacher/exams/{id}
+ * - PUT /api/v1/teacher/exams/{id}
+ * - PUT /api/v1/teacher/exams/{id}/questions
+ * - PATCH /api/v1/teacher/exams/{id}/status
  */
 export default function ExamEdit() {
   const { subjectId, examId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Khởi tạo dữ liệu từ router state hoặc dữ liệu mẫu
-  const initialData = useMemo(() => {
-    const passed = location.state?.exam;
-    if (!passed) return INITIAL_EXAM_EDIT_DATA;
-
-    return {
-      ...INITIAL_EXAM_EDIT_DATA,
-      id: passed.id || INITIAL_EXAM_EDIT_DATA.id,
-      code: passed.code || INITIAL_EXAM_EDIT_DATA.code,
-      title: passed.title || INITIAL_EXAM_EDIT_DATA.title,
-      description: passed.description || INITIAL_EXAM_EDIT_DATA.description,
-    };
-  }, [location.state]);
+  const passedExam = location.state?.exam;
 
   const [examInfo, setExamInfo] = useState({
-    title: initialData.title,
-    subject: initialData.subject,
-    description: initialData.description,
+    id: examId || passedExam?.id || '',
+    code: passedExam?.code || '',
+    subjectId: subjectId && /^\d+$/.test(String(subjectId)) ? Number(subjectId) : (passedExam?.subject_id || null),
+    subject: passedExam?.subject?.name || '',
+    title: passedExam?.title || '',
+    duration: passedExam?.duration ?? 45,
+    passScore: passedExam?.pass_score ?? 5,
+    description: passedExam?.description || '',
+    status: passedExam?.status || 'draft',
   });
 
-  const [questions, setQuestions] = useState(initialData.questions);
-  const [currentQuestionId, setCurrentQuestionId] = useState(1);
-  const [viewMode, setViewMode] = useState('list'); // 'list' (Danh sách) hoặc 'editor' (Soạn từng câu)
+  const [questions, setQuestions] = useState([]);
+  const [currentQuestionId, setCurrentQuestionId] = useState(null);
+  const [viewMode, setViewMode] = useState('list');
   const [isSelectModalOpen, setIsSelectModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [alertInfo, setAlertInfo] = useState(null);
-  const [lastSavedTime, setLastSavedTime] = useState('Vừa xong');
+  const [lastSavedTime, setLastSavedTime] = useState('Chưa lưu');
 
-  // Lấy câu hỏi hiện tại đang chỉnh sửa
+  const showAlert = useCallback((type, message) => {
+    setAlertInfo({ type, message });
+    setTimeout(() => {
+      setAlertInfo(null);
+    }, 4000);
+  }, []);
+
+  const fetchExamDetail = useCallback(async () => {
+    if (!examId || !/^\d+$/.test(String(examId))) {
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const res = await examService.getExamDetail(examId);
+      const data = res?.data;
+      if (!data) return;
+
+      const subjectLabel = data.subject
+        ? data.subject.code
+          ? `${data.subject.code} - ${data.subject.name}`
+          : data.subject.name
+        : '';
+
+      setExamInfo({
+        id: data.id,
+        code: data.code || `EX-${data.id}`,
+        subjectId: data.subject_id,
+        subject: subjectLabel,
+        title: data.title || '',
+        duration: data.duration ?? 45,
+        passScore: data.pass_score ?? 5,
+        description: data.description || '',
+        status: data.status || 'draft',
+      });
+
+      const loaded = Array.isArray(data.questions)
+        ? data.questions.map(mapApiQuestionToEditItem)
+        : [];
+      setQuestions(loaded);
+      setCurrentQuestionId(loaded[0]?.id ?? null);
+      if (data.updated_at) {
+        setLastSavedTime(
+          new Date(data.updated_at).toLocaleTimeString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        );
+      }
+    } catch (error) {
+      showAlert('error', getApiErrorMessage(error, 'Không thể tải dữ liệu đề thi.'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [examId, showAlert]);
+
+  useEffect(() => {
+    fetchExamDetail();
+  }, [fetchExamDetail]);
+
   const currentQuestion = useMemo(() => {
-    return questions.find((q) => q.id === currentQuestionId) || questions[0];
+    return questions.find((q) => q.id === currentQuestionId) || questions[0] || null;
   }, [questions, currentQuestionId]);
 
   const currentIndex = useMemo(() => {
-    return questions.findIndex((q) => q.id === currentQuestionId);
-  }, [questions, currentQuestionId]);
+    if (!currentQuestion) return 0;
+    return Math.max(0, questions.findIndex((q) => q.id === currentQuestion.id));
+  }, [questions, currentQuestion]);
 
-  // Cập nhật trường thông tin chung
+  const existingQuestionIds = useMemo(
+    () => questions.filter((q) => q.questionId).map((q) => q.questionId),
+    [questions]
+  );
+
+  // Cập nhật thông tin chung
   const handleMetadataChange = (field, value) => {
     setExamInfo((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Cập nhật nội dung câu hỏi (Stem)
+  // Cập nhật nội dung câu hỏi trong single editor
   const handleStemChange = (newStem) => {
+    if (!currentQuestion) return;
     setQuestions((prev) =>
       prev.map((q) =>
-        q.id === currentQuestionId
-          ? { ...q, stem: newStem, isCompleted: Boolean(newStem && q.correctOption) }
+        q.id === currentQuestion.id
+          ? {
+              ...q,
+              stem: newStem,
+              isCompleted: Boolean(newStem && q.correctOption),
+              isDirty: true,
+            }
           : q
       )
     );
   };
 
-  // Cập nhật nội dung phương án lựa chọn trong single editor
+  // Cập nhật nội dung đáp án trong single editor
   const handleOptionChange = (optionId, newText) => {
+    if (!currentQuestion) return;
     setQuestions((prev) =>
       prev.map((q) => {
-        if (q.id !== currentQuestionId) return q;
-        const updatedOptions = q.options.map((opt) =>
-          opt.id === optionId ? { ...opt, text: newText } : opt
-        );
-        return { ...q, options: updatedOptions };
-      })
-    );
-  };
-
-  // Chọn phương án đúng (A, B, C hoặc D) trong single editor
-  const handleSelectCorrectOption = (optionId) => {
-    setQuestions((prev) =>
-      prev.map((q) => {
-        if (q.id !== currentQuestionId) return q;
-        const updatedOptions = q.options.map((opt) => ({
-          ...opt,
-          isCorrect: opt.id === optionId,
-        }));
+        if (q.id !== currentQuestion.id) return q;
         return {
           ...q,
-          correctOption: optionId,
-          options: updatedOptions,
-          isCompleted: Boolean(q.stem),
+          isDirty: true,
+          options: q.options.map((opt) =>
+            opt.id === optionId ? { ...opt, text: newText } : opt
+          ),
         };
       })
     );
   };
 
-  // Chọn phương án đúng trực tiếp từ danh sách câu hỏi
+  // Chọn đáp án đúng trong single editor
+  const handleSelectCorrectOption = (optionId) => {
+    if (!currentQuestion) return;
+    setQuestions((prev) =>
+      prev.map((q) => {
+        if (q.id !== currentQuestion.id) return q;
+        return {
+          ...q,
+          correctOption: optionId,
+          isCompleted: Boolean(q.stem),
+          isDirty: true,
+          options: q.options.map((opt) => ({
+            ...opt,
+            isCorrect: opt.id === optionId,
+          })),
+        };
+      })
+    );
+  };
+
+  // Chọn đáp án đúng trực tiếp từ danh sách
   const handleSelectCorrectOptionInList = (questionId, optionId) => {
     setQuestions((prev) =>
       prev.map((q) => {
         if (q.id !== questionId) return q;
-        const updatedOptions = q.options.map((opt) => ({
-          ...opt,
-          isCorrect: opt.id === optionId,
-        }));
         return {
           ...q,
           correctOption: optionId,
-          options: updatedOptions,
           isCompleted: Boolean(q.stem),
+          isDirty: true,
+          options: q.options.map((opt) => ({
+            ...opt,
+            isCorrect: opt.id === optionId,
+          })),
         };
       })
     );
-    showAlert('success', `Đã cập nhật đáp án đúng của câu thành (${optionId}).`);
+    showAlert('success', `Đã đánh dấu đáp án đúng là (${optionId}). Nhấn "Lưu thay đổi" để cập nhật lên CSDL.`);
   };
 
-  // Thêm câu hỏi trắng mới vào cuối danh sách
-  const handleAddNewBlankQuestion = () => {
-    const nextNum = questions.length + 1;
-    const newQuestion = {
-      id: Date.now(),
-      number: nextNum,
-      type: 'Trắc nghiệm 1 đáp án',
-      points: '1.00 Điểm',
-      bloom: 'Thông hiểu',
-      stem: '',
-      correctOption: 'A',
-      isCompleted: false,
-      options: [
-        { id: 'A', text: '', isCorrect: true },
-        { id: 'B', text: '', isCorrect: false },
-        { id: 'C', text: '', isCorrect: false },
-        { id: 'D', text: '', isCorrect: false },
-      ],
-    };
-
-    setQuestions((prev) => [...prev, newQuestion]);
-    setCurrentQuestionId(newQuestion.id);
-    showAlert('success', `Đã thêm Câu ${nextNum} vào đề thi.`);
-
-    if (viewMode === 'list') {
-      setTimeout(() => {
-        const el = document.getElementById(`exam-question-${newQuestion.id}`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 100);
-    }
-  };
-
-  // Thêm các câu hỏi đã chọn từ Ngân hàng câu hỏi
+  // Thêm các câu hỏi thật chọn từ Ngân hàng câu hỏi
   const handleAddFromQuestionBank = (selectedBankQuestions) => {
     const currentLen = questions.length;
     const newItems = selectedBankQuestions.map((bq, i) => {
       const num = currentLen + i + 1;
-      const correctOpt = bq.options?.find((o) => o.isCorrect)?.key || 'A';
+      const options = OPTION_KEYS.map((letter, idx) => {
+        const opt = bq.options?.[idx];
+        return {
+          id: letter,
+          answerId: opt?.id || null,
+          text: opt?.text || '',
+          isCorrect: Boolean(opt?.isCorrect),
+        };
+      });
+      const correctOpt = options.find((o) => o.isCorrect)?.id || 'A';
+
       return {
-        id: Date.now() + i,
+        id: bq.id,
+        questionId: bq.id,
         number: num,
-        type: 'Trắc nghiệm 1 đáp án',
+        score: 1,
+        difficulty: bq.difficulty || 'medium',
+        type: 'Trắc nghiệm 4 đáp án',
         points: '1.00 Điểm',
-        bloom: bq.bloom
-          ? bq.bloom.charAt(0).toUpperCase() + bq.bloom.slice(1).toLowerCase()
-          : 'Thông hiểu',
+        bloom: bq.bloom || 'Trung bình (Thông hiểu)',
         stem: bq.content || '',
         correctOption: correctOpt,
         isCompleted: true,
-        options: bq.options
-          ? bq.options.map((opt) => ({
-              id: opt.key,
-              text: opt.text,
-              isCorrect: opt.isCorrect,
-            }))
-          : [
-              { id: 'A', text: '', isCorrect: true },
-              { id: 'B', text: '', isCorrect: false },
-              { id: 'C', text: '', isCorrect: false },
-              { id: 'D', text: '', isCorrect: false },
-            ],
+        isDirty: false,
+        options,
       };
     });
 
@@ -203,45 +287,32 @@ export default function ExamEdit() {
       setCurrentQuestionId(firstAddedId);
       if (viewMode === 'list') {
         setTimeout(() => {
-          const el = document.getElementById(`exam-question-${firstAddedId}`);
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
+          document.getElementById(`exam-question-${firstAddedId}`)?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
         }, 120);
       }
     }
     showAlert(
       'success',
-      `Đã thêm thành công ${newItems.length} câu hỏi từ Ngân hàng câu hỏi vào đề thi!`
+      `Đã thêm ${newItems.length} câu hỏi từ Ngân hàng câu hỏi. Nhấn "Lưu thay đổi" để đồng bộ lên CSDL.`
     );
   };
 
   // Gỡ câu hỏi khỏi đề thi
-  const handleRemoveQuestion = (questionId) => {
-    if (questions.length <= 1) {
-      showAlert('error', 'Đề thi phải có ít nhất 1 câu hỏi!');
-      return;
+  const handleRemoveQuestion = (targetId) => {
+    const filtered = questions
+      .filter((q) => q.id !== targetId)
+      .map((q, idx) => ({ ...q, number: idx + 1 }));
+
+    setQuestions(filtered);
+    if (currentQuestionId === targetId) {
+      setCurrentQuestionId(filtered[0]?.id ?? null);
     }
-
-    setQuestions((prev) => {
-      const filtered = prev.filter((q) => q.id !== questionId);
-      return filtered.map((q, idx) => ({
-        ...q,
-        number: idx + 1,
-      }));
-    });
-
-    if (currentQuestionId === questionId) {
-      const remaining = questions.filter((q) => q.id !== questionId);
-      if (remaining.length > 0) {
-        setCurrentQuestionId(remaining[0].id);
-      }
-    }
-
-    showAlert('success', 'Đã gỡ câu hỏi khỏi đề thi.');
+    showAlert('success', 'Đã gỡ câu hỏi khỏi đề thi. Nhấn "Lưu thay đổi" để lưu lên CSDL.');
   };
 
-  // Chuyển sang câu hỏi trước
   const handlePrevQuestion = () => {
     if (currentIndex > 0) {
       const prevId = questions[currentIndex - 1].id;
@@ -255,7 +326,6 @@ export default function ExamEdit() {
     }
   };
 
-  // Chuyển sang câu hỏi tiếp theo
   const handleNextQuestion = () => {
     if (currentIndex < questions.length - 1) {
       const nextId = questions[currentIndex + 1].id;
@@ -269,114 +339,188 @@ export default function ExamEdit() {
     }
   };
 
-  // Chọn câu hỏi từ ma trận bên phải
   const handleSelectQuestionFromMatrix = (qId) => {
     setCurrentQuestionId(qId);
     if (viewMode === 'list') {
-      const el = document.getElementById(`exam-question-${qId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+      document.getElementById(`exam-question-${qId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
     }
   };
 
-  // Chuyển sang chế độ soạn chi tiết cho câu hỏi cụ thể
   const handleEditDetail = (qId) => {
     setCurrentQuestionId(qId);
     setViewMode('editor');
     window.scrollTo({ top: 320, behavior: 'smooth' });
   };
 
-  const showAlert = (type, message) => {
-    setAlertInfo({ type, message });
-    setTimeout(() => {
-      setAlertInfo(null);
-    }, 3500);
-  };
+  // Lưu thay đổi đề thi + đồng bộ câu hỏi lên API thật
+  const handleSave = async ({ silent = false } = {}) => {
+    if (!examInfo.title?.trim()) {
+      showAlert('error', 'Vui lòng nhập tên đề thi.');
+      return false;
+    }
 
-  // Lưu thay đổi
-  const handleSave = () => {
-    const now = new Date();
-    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    setLastSavedTime(timeStr);
-    showAlert('success', 'Đã lưu thành công toàn bộ thay đổi của đề thi!');
-  };
+    const durationNum = Number(examInfo.duration);
+    if (Number.isNaN(durationNum) || durationNum < 1) {
+      showAlert('error', 'Thời gian làm bài phải lớn hơn 0 phút.');
+      return false;
+    }
 
-  // Lưu & Xuất bản đề
-  const handlePublish = () => {
-    handleSave();
-    showAlert('success', 'Đề thi đã được xuất bản thành công vào kho đề chính thức!');
-    setTimeout(() => {
-      navigate(`/teacher/exams/${subjectId || 'math'}/list`);
-    }, 1200);
-  };
+    setIsSaving(true);
+    try {
+      const targetExamId = examInfo.id || examId;
 
-  // Mở popup đẩy file lên
-  const handleImportFile = () => {
-    setIsImportModalOpen(true);
-  };
+      // 1. Cập nhật thông tin chung của đề thi
+      await examService.updateExam(targetExamId, {
+        title: examInfo.title.trim(),
+        description: examInfo.description?.trim() || null,
+        duration: durationNum,
+        pass_score: Number(examInfo.passScore ?? 5),
+      });
 
-  // Xử lý nạp câu hỏi thành công từ file
-  const handleImportSuccess = (importedQuestions, mode, fileName) => {
-    if (mode === 'replace') {
-      const renumbered = importedQuestions.map((q, idx) => ({
-        ...q,
-        number: idx + 1,
-      }));
-      setQuestions(renumbered);
-      setCurrentQuestionId(renumbered[0]?.id || 1);
-      showAlert(
-        'success',
-        `Đã thay thế toàn bộ đề thi bằng ${renumbered.length} câu hỏi nạp từ file "${fileName}"!`
-      );
-    } else {
-      const currentLen = questions.length;
-      const renumbered = importedQuestions.map((q, idx) => ({
-        ...q,
-        number: currentLen + idx + 1,
-      }));
-      setQuestions((prev) => [...prev, ...renumbered]);
-      const firstId = renumbered[0]?.id;
-      if (firstId) {
-        setCurrentQuestionId(firstId);
-        if (viewMode === 'list') {
-          setTimeout(() => {
-            document.getElementById(`exam-question-${firstId}`)?.scrollIntoView({
-              behavior: 'smooth',
-              block: 'center',
-            });
-          }, 120);
+      // 2. Đồng bộ nội dung câu hỏi nếu có sửa trực tiếp hoặc tạo câu mới chưa có questionId
+      const resolvedQuestions = [];
+      for (const q of questions) {
+        let resolvedQuestionId = q.questionId;
+        const answersPayload = q.options.slice(0, 4).map((opt, idx) => ({
+          content: opt.text?.trim() || `Phương án ${OPTION_KEYS[idx]}`,
+          is_correct: Boolean(opt.isCorrect),
+          order: idx + 1,
+        }));
+
+        if (!resolvedQuestionId && examInfo.subjectId && q.stem?.trim()) {
+          const createdQ = await questionService.createQuestion({
+            subject_id: examInfo.subjectId,
+            content: q.stem.trim(),
+            difficulty: q.difficulty || 'medium',
+            status: 'active',
+            answers: answersPayload,
+          });
+          resolvedQuestionId = createdQ?.data?.id;
+        } else if (resolvedQuestionId && q.isDirty && q.stem?.trim()) {
+          await questionService.updateQuestion(resolvedQuestionId, {
+            content: q.stem.trim(),
+            answers: answersPayload,
+          });
+        }
+
+        if (resolvedQuestionId) {
+          resolvedQuestions.push({
+            ...q,
+            id: resolvedQuestionId,
+            questionId: resolvedQuestionId,
+            isDirty: false,
+          });
         }
       }
-      showAlert(
-        'success',
-        `Đã thêm thành công ${renumbered.length} câu hỏi từ file "${fileName}" vào đề thi!`
+
+      // 3. Đồng bộ danh sách câu hỏi gắn vào đề thi (exam_questions)
+      const scorePerQuestion =
+        resolvedQuestions.length > 0
+          ? Number((10 / resolvedQuestions.length).toFixed(2))
+          : 1;
+
+      await examService.syncQuestions(
+        targetExamId,
+        resolvedQuestions.map((q, idx) => ({
+          question_id: q.questionId,
+          score: q.score || scorePerQuestion,
+          order: idx + 1,
+        }))
       );
+
+      setQuestions(
+        resolvedQuestions.map((q, idx) => ({ ...q, number: idx + 1 }))
+      );
+
+      const now = new Date();
+      setLastSavedTime(
+        `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+      );
+
+      if (!silent) {
+        showAlert('success', 'Đã lưu toàn bộ thông tin đề thi và danh sách câu hỏi lên CSDL!');
+      }
+      return true;
+    } catch (error) {
+      showAlert('error', getApiErrorMessage(error, 'Không thể lưu thay đổi đề thi.'));
+      return false;
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  // Xuất File
-  const handleExportFile = () => {
-    showAlert('success', 'Đang chuẩn bị file tải về (PDF & Word)...');
+  // Lưu & Xuất bản đề thi lên API thật
+  const handlePublish = async () => {
+    if (questions.length === 0) {
+      showAlert('error', 'Đề thi cần có ít nhất 1 câu hỏi trước khi xuất bản.');
+      return;
+    }
+
+    const saved = await handleSave({ silent: true });
+    if (!saved) return;
+
+    setIsSaving(true);
+    try {
+      const targetExamId = examInfo.id || examId;
+      await examService.updateExamStatus(targetExamId, 'published');
+      setExamInfo((prev) => ({ ...prev, status: 'published' }));
+      showAlert('success', 'Đề thi đã được lưu và xuất bản thành công!');
+      setTimeout(() => {
+        const resolvedSub = subjectId || examInfo.subjectId;
+        navigate(
+          resolvedSub
+            ? `/teacher/exams/${resolvedSub}/detail/${targetExamId}`
+            : `/teacher/exams/detail/${targetExamId}`
+        );
+      }, 900);
+    } catch (error) {
+      showAlert('error', getApiErrorMessage(error, 'Không thể xuất bản đề thi.'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleImportSuccess = (result) => {
+    const importedCount = result?.importedCount ?? 0;
+    const fileName = result?.fileName || 'Excel';
+    const updatedExam = result?.exam;
+
+    if (updatedExam && Array.isArray(updatedExam.questions)) {
+      const mapped = updatedExam.questions.map(mapApiQuestionToEditItem);
+      setQuestions(mapped);
+      setCurrentQuestionId(mapped[0]?.id ?? null);
+    } else {
+      fetchExamDetail();
+    }
+
+    const now = new Date();
+    setLastSavedTime(
+      `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    );
+    showAlert(
+      'success',
+      result?.message || `Đã nhập và lưu thành công ${importedCount} câu hỏi từ "${fileName}" vào đề thi!`
+    );
   };
 
   const handleBack = () => {
-    navigate(`/teacher/exams/${subjectId || 'math'}/list`);
+    const resolvedSub = subjectId || examInfo.subjectId;
+    navigate(resolvedSub ? `/teacher/exams/${resolvedSub}/list` : '/teacher/exams');
   };
 
   return (
     <div className="ee-page-wrapper">
       {/* 1. Thanh Header / Status trên cùng */}
       <ExamEditHeaderBar
-        exam={{
-          ...initialData,
-          title: examInfo.title,
-        }}
+        exam={examInfo}
         totalQuestions={questions.length}
         onBack={handleBack}
-        onImportFile={handleImportFile}
-        onExportFile={handleExportFile}
-        onSave={handleSave}
+        onImportFile={() => setIsImportModalOpen(true)}
+        onExportFile={() => setIsExportModalOpen(true)}
+        onSave={() => handleSave()}
       />
 
       {/* Thông báo Alert Toast */}
@@ -404,7 +548,6 @@ export default function ExamEdit() {
 
       {/* 2. MAIN 2-COLUMN WORKSPACE */}
       <main className="ee-workspace-container">
-        {/* CỘT TRÁI: Metadata & Danh sách / Soạn thảo câu hỏi */}
         <div className="ee-col-left">
           {/* BLOCK 1: OVERVIEW METADATA */}
           <ExamEditMetadataCard
@@ -412,13 +555,12 @@ export default function ExamEdit() {
             onChange={handleMetadataChange}
           />
 
-          {/* THANH CHUYỂN ĐỔI CHẾ ĐỘ HIỂN THỊ: DANH SÁCH TOÀN BỘ VS SOẠN TỪNG CÂU */}
+          {/* THANH CHUYỂN ĐỔI CHẾ ĐỘ HIỂN THỊ */}
           <div className="ee-view-tabs">
             <button
               type="button"
               className={`ee-view-tab ${viewMode === 'list' ? 'active' : ''}`}
               onClick={() => setViewMode('list')}
-              title="Hiển thị toàn bộ câu hỏi xếp thành danh sách giống như xem chi tiết câu hỏi"
             >
               <IconFileText width={16} height={16} color="currentColor" />
               <span>Danh sách toàn bộ câu hỏi ({questions.length} câu)</span>
@@ -427,16 +569,22 @@ export default function ExamEdit() {
             <button
               type="button"
               className={`ee-view-tab ${viewMode === 'editor' ? 'active' : ''}`}
+              disabled={questions.length === 0}
               onClick={() => setViewMode('editor')}
-              title="Biên soạn sâu từng từ và phương án của câu đang chọn"
             >
               <IconEdit width={15} height={15} color="currentColor" />
-              <span>Soạn thảo chi tiết (Câu {currentIndex + 1})</span>
+              <span>
+                Soạn thảo chi tiết {questions.length > 0 ? `(Câu ${currentIndex + 1})` : ''}
+              </span>
             </button>
           </div>
 
-          {/* BLOCK 2: NỘI DUNG THEO CHẾ ĐỘ ĐANG CHỌN */}
-          {viewMode === 'list' ? (
+          {/* BLOCK 2: NỘI DUNG */}
+          {isLoading ? (
+            <div className="ee-card" style={{ textAlign: 'center', color: '#64748B', padding: '32px' }}>
+              Đang tải thông tin và danh sách câu hỏi của đề thi...
+            </div>
+          ) : viewMode === 'list' ? (
             <ExamEditQuestionList
               questions={questions}
               currentQuestionId={currentQuestionId}
@@ -446,17 +594,21 @@ export default function ExamEdit() {
               onSelectCorrectOption={handleSelectCorrectOptionInList}
               onOpenSelectModal={() => setIsSelectModalOpen(true)}
             />
-          ) : (
+          ) : currentQuestion ? (
             <ExamEditQuestionEditor
               question={currentQuestion}
               onStemChange={handleStemChange}
               onOptionChange={handleOptionChange}
               onSelectCorrectOption={handleSelectCorrectOption}
             />
+          ) : (
+            <div className="ee-card" style={{ textAlign: 'center', color: '#64748B', padding: '32px' }}>
+              Đề thi chưa có câu hỏi nào. Hãy bấm &ldquo;Thêm câu hỏi&rdquo; để chọn từ Ngân hàng câu hỏi.
+            </div>
           )}
         </div>
 
-        {/* CỘT PHẢI: QUESTION MATRIX PALETTE (4x4 GRID HOẶC MỞ RỘNG) */}
+        {/* CỘT PHẢI: QUESTION MATRIX PALETTE */}
         <div className="ee-col-right">
           <ExamEditMatrixSidebar
             questions={questions}
@@ -467,14 +619,14 @@ export default function ExamEdit() {
         </div>
       </main>
 
-      {/* 3. BOTTOM ACTION BAR (FOOTER BAR) */}
+      {/* 3. BOTTOM ACTION BAR */}
       <ExamEditBottomBar
         currentIndex={currentIndex}
         totalQuestions={questions.length}
         onPrev={handlePrevQuestion}
         onNext={handleNextQuestion}
         onPublish={handlePublish}
-        lastSavedTime={lastSavedTime}
+        lastSavedTime={isSaving ? 'Đang lưu...' : lastSavedTime}
       />
 
       {/* 4. POPUP: CHỌN CÂU HỎI TỪ NGÂN HÀNG CÂU HỎI */}
@@ -483,14 +635,30 @@ export default function ExamEdit() {
         onClose={() => setIsSelectModalOpen(false)}
         onAddSelected={handleAddFromQuestionBank}
         existingCount={questions.length}
+        subjectId={examInfo.subjectId}
+        subjectName={examInfo.subject}
+        existingQuestionIds={existingQuestionIds}
       />
 
-      {/* 5. POPUP: ĐẨY FILE ĐỀ THI LÊN */}
+      {/* 5. POPUP: NHẬP FILE EXCEL / WORD ĐỀ THI */}
       <ImportExamFileModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
         onImportSuccess={handleImportSuccess}
         currentCount={questions.length}
+        templateType="exam"
+        examId={examInfo.id || examId}
+        subjectId={examInfo.subjectId}
+      />
+
+      {/* 6. POPUP: XUẤT ĐỀ THI RA WORD / EXCEL (NHIỀU MÃ ĐỀ) */}
+      <ExportExamModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        exam={{ id: examInfo.id || examId, code: examInfo.code, title: examInfo.title }}
+        onExportSuccess={(filename) =>
+          showAlert('success', `Đã xuất đề thi thành công: ${filename}`)
+        }
       />
     </div>
   );

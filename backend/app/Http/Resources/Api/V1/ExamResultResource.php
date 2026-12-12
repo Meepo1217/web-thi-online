@@ -22,6 +22,8 @@ class ExamResultResource extends JsonResource
             'exam_id' => $this->exam_id,
             'user_id' => $this->user_id,
             'attempt_number' => $this->attempt_number,
+            'raw_score' => $this->raw_score !== null ? (float) $this->raw_score : null,
+            'penalty_percent' => $this->penalty_percent !== null ? (float) $this->penalty_percent : 0.0,
             'score' => $this->score !== null ? (float) $this->score : null,
             'status' => $this->status,
             'started_at' => $this->started_at?->toISOString(),

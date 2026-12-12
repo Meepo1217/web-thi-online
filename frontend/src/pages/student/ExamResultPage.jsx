@@ -73,8 +73,11 @@ export default function ExamResultPage({ exam, onBack, onRetake, isTeacherView =
   const wrongDash = +(wrongPct * circumference).toFixed(2)
   const skipDash = +(skipPct * circumference).toFixed(2)
 
-  // Khởi tạo đầy đủ 50 câu hỏi đồng bộ với số liệu Đúng (43), Sai (5), Bỏ qua (2)
+  // Ưu tiên dùng danh sách câu hỏi thật truyền từ API; nếu không có mới dùng mẫu
   const fullQuestions = useMemo(() => {
+    if (Array.isArray(currentExam.questions)) {
+      return currentExam.questions
+    }
     const list = []
     for (let i = 1; i <= 50; i++) {
       if (i === 1) {
@@ -162,7 +165,7 @@ export default function ExamResultPage({ exam, onBack, onRetake, isTeacherView =
       }
     }
     return list
-  }, [WRONG_IDS, SKIP_IDS])
+  }, [currentExam.questions, WRONG_IDS, SKIP_IDS])
 
   // Lọc câu hỏi theo filter
   const filteredQuestions = fullQuestions.filter(q => {

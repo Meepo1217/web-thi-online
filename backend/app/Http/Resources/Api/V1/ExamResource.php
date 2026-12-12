@@ -15,6 +15,7 @@ class ExamResource extends JsonResource
         return [
             'id' => $this->id,
             'subject_id' => $this->subject_id,
+            'chapter_id' => $this->chapter_id,
             'code' => $this->code,
             'title' => $this->title,
             'description' => $this->description,
@@ -26,6 +27,7 @@ class ExamResource extends JsonResource
             'status' => $this->status,
             'created_by' => $this->created_by,
             'subject' => new SubjectResource($this->whenLoaded('subject')),
+            'chapter' => new ChapterResource($this->whenLoaded('chapter')),
             'creator' => $this->whenLoaded('creator', fn () => [
                 'id' => $this->creator->id,
                 'name' => $this->creator->name,

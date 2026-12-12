@@ -7,15 +7,9 @@ import {
 import QuestionBankKpiCards from '../../question-bank/subject-folders/QuestionBankKpiCards';
 import QuestionBankFilterBar from '../../question-bank/subject-folders/QuestionBankFilterBar';
 import SubjectFolderCard from '../../question-bank/subject-folders/SubjectFolderCard';
-import RecentFoldersWidget from '../../question-bank/subject-folders/RecentFoldersWidget';
-import ContributionChartWidget from '../../question-bank/subject-folders/ContributionChartWidget';
 import CreateFolderModal from '../../question-bank/subject-folders/CreateFolderModal';
 import DeleteFolderModal from '../../question-bank/subject-folders/DeleteFolderModal';
-import {
-  EXAM_METRICS,
-  RECENT_EXAMS_FOLDERS,
-  EXAM_CONTRIBUTION_ANALYTICS,
-} from './examFoldersData';
+import { EXAM_METRICS } from './examFoldersData';
 import {
   subjectService,
   mapSubjectToFolderCard,
@@ -46,6 +40,8 @@ export default function ExamFolders() {
 
   const syncMetrics = useCallback((mappedFolders) => {
     const totalExams = mappedFolders.reduce((sum, item) => sum + (item.examsCount || 0), 0);
+    const totalChapters = mappedFolders.reduce((sum, item) => sum + (item.chaptersCount || 0), 0);
+    const activeSubjects = mappedFolders.filter((item) => (item.examsCount || 0) > 0).length;
     setMetrics((prev) => ({
       ...prev,
       totalFolders: {
@@ -56,7 +52,12 @@ export default function ExamFolders() {
       totalQuestions: {
         ...prev.totalQuestions,
         value: totalExams.toLocaleString('vi-VN'),
-        subtext: 'Đồng bộ từ Supabase',
+        subtext: 'Đồng bộ từ CSDL',
+      },
+      questionStatus: {
+        label: 'PHÂN BỔ CHƯƠNG & ĐỀ THI',
+        approved: `${totalChapters} CHƯƠNG`,
+        pending: `${activeSubjects}/${mappedFolders.length} MÔN CÓ ĐỀ THI`,
       },
     }));
   }, []);
@@ -86,7 +87,10 @@ export default function ExamFolders() {
 
   // Chuyển sang Level 2: Danh sách chương của môn học
   const handleOpenFolder = (folderId) => {
-    navigate(`/teacher/exams/${folderId}`);
+    const folder = folders.find((f) => String(f.id) === String(folderId));
+    navigate(`/teacher/exams/${folderId}`, {
+      state: folder ? { subjectTitle: folder.title, subjectCode: folder.code } : undefined,
+    });
   };
 
   // Mở modal xóa thư mục
@@ -242,32 +246,14 @@ export default function ExamFolders() {
               folder={folder}
               onOpenFolder={handleOpenFolder}
               onDeleteFolder={handleOpenDeleteModal}
+              metricsLabel="Tổng số đề thi"
+              openLinkLabel="Xem đề thi"
             />
           ))}
         </div>
       )}
 
-      {/* 5. Bottom Analytics */}
-      <div className="qb-bottom-split-row">
-        <RecentFoldersWidget
-          recentFolders={folders.slice(0, 3).map((f) => ({
-            id: f.id,
-            title: `${f.code} • ${f.title}`,
-            desc: `${f.chaptersCount ?? 0} chương • ${f.totalQuestions}`,
-            time: f.createdAt ? new Date(f.createdAt).toLocaleDateString('vi-VN') : 'Mới nhất',
-            iconColor: f.accentColor,
-          }))}
-          onOpenFolder={handleOpenFolder}
-          onViewAllHistory={() => fetchSubjects()}
-        />
-
-        <ContributionChartWidget
-          analytics={EXAM_CONTRIBUTION_ANALYTICS}
-          onOpenKpiDetail={() => alert('Xem chi tiết thống kê soạn đề thi')}
-        />
-      </div>
-
-      {/* 6. Modal Tạo thư mục */}
+      {/* 5. Modal Tạo thư mục */}
       <CreateFolderModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}

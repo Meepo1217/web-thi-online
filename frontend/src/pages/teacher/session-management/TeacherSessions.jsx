@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from '../../../shims/react-router-dom';
 import '../../student/pages.css';
 import './teacher-sessions.css';
 import TeacherSessionMonitorModal from './TeacherSessionMonitorModal';
 import TeacherSessionPrep from './TeacherSessionPrep';
+import { sessionService } from '../../../services/sessionService';
+import { getApiErrorMessage } from '../../../services/apiClient';
 
 // Helper tính toán và hiển thị khoảng thời gian thi: Từ .. đến ..
 export const formatExamTimeRange = (session) => {
@@ -44,159 +46,90 @@ export const formatExamTimeRange = (session) => {
   return 'Từ 07:30 đến 09:00';
 };
 
-const STORAGE_KEY = 'eduquiz_teacher_sessions';
+function mapSessionFromApi(s) {
+  const startDt = s.start_time ? new Date(s.start_time) : null;
+  const endDt = s.end_time ? new Date(s.end_time) : null;
+  const fmtHm = (d) =>
+    d && !Number.isNaN(d.getTime())
+      ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+      : '';
 
-const INITIAL_SESSIONS = [
-  {
-    id: 'HA6',
-    department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-    room: 'HA6',
+  const startHm = fmtHm(startDt);
+  const endHm = fmtHm(endDt);
+  const statusTime =
+    startHm && endHm
+      ? `${startHm} - ${endHm}`
+      : startHm
+        ? `BẮT ĐẦU: ${startHm}`
+        : 'LINH HOẠT';
+
+  const category =
+    s.session_type === 'practice' && s.status !== 'ended'
+      ? 'trial'
+      : s.status === 'ongoing'
+        ? 'ongoing'
+        : s.status === 'ended' || s.status === 'cancelled'
+          ? 'completed'
+          : s.status === 'draft'
+            ? 'draft'
+            : 'upcoming';
+
+  const resultsCount = Number(s.results_count ?? 0);
+  const inProgressCount = Number(s.in_progress_count ?? 0);
+  const submittedCount = Number(s.submitted_count ?? 0);
+
+  return {
+    id: s.id,
+    department: s.department || s.exam?.subject?.name || 'PHÒNG THI TRỰC TUYẾN',
+    room: s.room || s.access_code || `CA-${s.id}`,
     roomClass: '',
-    statusTime: 'BẮT ĐẦU: 08:00',
-    shift: 'CA 1',
-    title: 'Lập trình ứng dụng Web với PHP & Laravel',
-    date: '12/11/2026',
-    duration: '60 phút',
-    questions: '40 câu',
-    studentsCount: '45 thí sinh',
-    submittedCount: 18,
-    activeStudents: 26,
-    invigilator: 'ThS. Nguyễn Văn A',
+    statusTime,
+    shift: s.status === 'ongoing' ? 'ĐANG THI' : s.status === 'ended' ? 'ĐÃ KẾT THÚC' : s.status === 'draft' ? 'BẢN NHÁP' : 'SẮP MỞ',
+    title: s.title || s.exam?.title || 'Ca thi trực tuyến',
+    date: startDt && !Number.isNaN(startDt.getTime()) ? startDt.toLocaleDateString('vi-VN') : '',
+    duration: s.is_unlimited_time ? 'Không giới hạn' : `${s.duration ?? 45} phút`,
+    isUnlimitedTime: Boolean(s.is_unlimited_time),
+    questions: `${s.exam?.total_questions ?? 0} câu`,
+    studentsCount: `${resultsCount} thí sinh`,
+    submittedCount,
+    activeStudents: inProgressCount,
+    invigilator: s.creator?.name || 'Giảng viên',
     mode: 'Trực tuyến',
-    school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-    category: 'ongoing',
-    pinCode: '6868',
-    allowedClasses: ['12A1', 'CNTT1', 'CNTT2'],
-  },
-  {
-    id: 'DANG',
-    department: 'KHOA LÝ LUẬN CHÍNH TRỊ',
-    room: 'LỊCH SỬ ĐẢNG',
-    roomClass: 'font-md',
-    statusTime: 'BẮT ĐẦU: 13:30',
-    shift: 'CA 2',
-    title: 'Lịch sử Đảng Cộng sản Việt Nam',
-    date: '15/11/2026',
-    duration: '45 phút',
-    questions: '50 câu',
-    studentsCount: '52 thí sinh',
-    submittedCount: 0,
-    activeStudents: 0,
-    invigilator: 'TS. Trần Thị Bích',
-    mode: 'Trực tuyến',
-    school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-    category: 'upcoming',
-    pinCode: '2026',
-    allowedClasses: ['K28-THPT', '12A2'],
-  },
-  {
-    id: 'HA5',
-    department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-    room: 'HA5 - P.302',
-    roomClass: '',
-    statusTime: '09:30 - 11:00',
-    shift: 'CA 3',
-    title: 'Cơ sở dữ liệu nâng cao & Hệ quản trị SQL',
-    date: '18/11/2026',
-    duration: '90 phút',
-    questions: '40 câu',
-    studentsCount: '40 thí sinh',
-    submittedCount: 0,
-    activeStudents: 0,
-    invigilator: 'ThS. Nguyễn Văn A',
-    mode: 'Trực tuyến',
-    school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-    category: 'upcoming',
-    pinCode: '9999',
-    allowedClasses: ['CNTT3', '12A3'],
-  },
-  {
-    id: 'HA4',
-    department: 'KHOA ĐIỆN - ĐIỆN TỬ',
-    room: 'HA4',
-    roomClass: '',
-    statusTime: 'BẮT ĐẦU: 07:30',
-    shift: 'CA 1',
-    title: 'Kỹ thuật số và Vi xử lý chuyên ngành',
-    date: '20/11/2026',
-    duration: '60 phút',
-    questions: '35 câu',
-    studentsCount: '38 thí sinh',
-    submittedCount: 0,
-    activeStudents: 0,
-    invigilator: 'ThS. Lê Hoàng C',
-    mode: 'Trực tuyến',
-    school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-    category: 'upcoming',
-    pinCode: '3535',
-    allowedClasses: ['DTVT1', '12A1'],
-  },
-  {
-    id: 'TIN4',
-    department: 'KHOA TIẾNG ANH & NGOẠI NGỮ',
-    room: 'TIN 4',
-    roomClass: '',
-    statusTime: 'BẮT ĐẦU: 15:00',
-    shift: 'CA 4',
-    title: 'Tiếng Anh chuyên ngành Công nghệ thông tin 2',
-    date: '22/11/2026',
-    duration: '60 phút',
-    questions: '50 câu',
-    studentsCount: '60 thí sinh',
-    submittedCount: 45,
-    activeStudents: 15,
-    invigilator: 'ThS. Đặng Thu H',
-    mode: 'Trực tuyến',
-    school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-    category: 'trial',
-    pinCode: '1234',
-    allowedClasses: ['NN1', 'NN2'],
-  },
-  {
-    id: 'HA3',
-    department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-    room: 'HA3',
-    roomClass: '',
-    statusTime: 'BẮT ĐẦU: 10:15',
-    shift: 'CA 2',
-    title: 'Cấu trúc dữ liệu và Giải thuật ứng dụng',
-    date: '25/11/2026',
-    duration: '75 phút',
-    questions: '40 câu',
-    studentsCount: '48 thí sinh',
-    submittedCount: 48,
-    activeStudents: 0,
-    invigilator: 'TS. Vũ Đình T',
-    mode: 'Trực tuyến',
-    school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-    category: 'completed',
-    pinCode: '7777',
-    allowedClasses: ['CNTT1', 'CNTT2'],
-  },
-];
+    school: s.exam?.subject?.name || '',
+    category,
+    pinCode: s.access_code || '',
+    sessionType: s.session_type || 'official',
+    status: s.status,
+    raw: s,
+  };
+}
 
 /**
- * TeacherSessions - Quản lý Ca thi dành cho Giảng viên
- * Kế thừa 100% bố cục, cấu trúc, tìm kiếm & bộ lọc từ trang StudentDashboardPage (Cổng sinh viên)
+ * TeacherSessions - Quản lý Ca thi dành cho Giảng viên (nối 100% API thật)
  */
 export default function TeacherSessions() {
-  // Quản lý danh sách ca thi (không dùng dữ liệu mẫu cứng)
-  const [sessions, setSessions] = useState(() => {
+  const [sessions, setSessions] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const fetchSessions = useCallback(async () => {
+    setIsLoading(true);
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
+      const res = await sessionService.getSessions({ per_page: 100 });
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      setSessions(rows.map(mapSessionFromApi));
+    } catch (error) {
+      setAlertInfo({
+        type: 'error',
+        message: getApiErrorMessage(error, 'Không thể tải danh sách ca thi từ máy chủ.'),
+      });
+    } finally {
+      setIsLoading(false);
     }
-  });
+  }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
-    } catch (e) {
-      console.error('Lỗi khi lưu danh sách ca thi:', e);
-    }
-  }, [sessions]);
+    fetchSessions();
+  }, [fetchSessions]);
 
   // Bộ lọc & Tìm kiếm (kế thừa StudentDashboardPage)
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -272,6 +205,7 @@ export default function TeacherSessions() {
           session={monitorModalSession}
           onClose={() => setMonitorModalSession(null)}
           onShowAlert={showAlert}
+          onSessionUpdated={fetchSessions}
         />
       </div>
     );
@@ -594,6 +528,7 @@ export default function TeacherSessions() {
         session={monitorModalSession}
         onClose={() => setMonitorModalSession(null)}
         onShowAlert={showAlert}
+        onSessionUpdated={fetchSessions}
       />
     </div>
   );

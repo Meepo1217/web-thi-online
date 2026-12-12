@@ -62,7 +62,7 @@ export default function ExamDetailHeader({
           onClick={onExportExam}
         >
           <IconDownload width={13.5} height={12} color="#0B1C30" />
-          <span>Xuất PDF / Word</span>
+          <span>Xuất Word / Excel</span>
         </button>
       </div>
     </header>

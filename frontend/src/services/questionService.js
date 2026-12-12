@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { triggerBlobDownload } from './templateService';
 
 const DIFFICULTY_TO_UI = {
   easy: { label: 'Dễ', bloom: 'Nhận biết', color: '#059669', bg: '#ECFDF5' },
@@ -102,5 +103,53 @@ export const questionService = {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     return data;
+  },
+
+  async getRandomStats(subjectId) {
+    const { data } = await apiClient.get('/teacher/questions/random-stats', {
+      params: { subject_id: subjectId },
+    });
+    return data;
+  },
+
+  async getRandomQuestions(params = {}) {
+    const { data } = await apiClient.get('/teacher/questions/random', { params });
+    return data;
+  },
+
+  async importExcel({ file, subjectId, chapterId = null, mode = 'append' }) {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('subject_id', String(subjectId));
+    if (chapterId !== null && chapterId !== undefined && chapterId !== '') {
+      formData.append('chapter_id', String(chapterId));
+    }
+    formData.append('mode', mode);
+    const { data } = await apiClient.post('/teacher/questions/import-excel', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+
+  async importWord({ file, subjectId, chapterId = null, mode = 'append' }) {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('subject_id', String(subjectId));
+    if (chapterId !== null && chapterId !== undefined && chapterId !== '') {
+      formData.append('chapter_id', String(chapterId));
+    }
+    formData.append('mode', mode);
+    const { data } = await apiClient.post('/teacher/questions/import-word', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+
+  async exportExcel(params = {}) {
+    const response = await apiClient.get('/teacher/questions/export-excel', {
+      params,
+      responseType: 'blob',
+    });
+    return triggerBlobDownload(response, 'Ngan_Hang_Cau_Hoi.xlsx');
   },
 };

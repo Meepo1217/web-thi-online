@@ -20,6 +20,7 @@ class QuestionResource extends JsonResource
             'type' => $this->type,
             'difficulty' => $this->difficulty,
             'image' => $this->image,
+            'image_url' => $this->resolveImageUrl($this->image),
             'explanation' => $this->explanation,
             'created_by' => $this->created_by,
             'status' => $this->status,
@@ -42,5 +43,18 @@ class QuestionResource extends JsonResource
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];
+    }
+
+    private function resolveImageUrl(?string $image): ?string
+    {
+        if ($image === null || $image === '') {
+            return null;
+        }
+
+        if (str_starts_with($image, 'http://') || str_starts_with($image, 'https://')) {
+            return $image;
+        }
+
+        return url('storage/'.ltrim($image, '/'));
     }
 }

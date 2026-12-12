@@ -20,6 +20,7 @@ class StoreExamRequest extends FormRequest
     {
         return [
             'subject_id' => ['required', 'integer', 'exists:subjects,id'],
+            'chapter_id' => ['nullable', 'integer', 'exists:chapters,id'],
             'code' => ['nullable', 'string', 'max:50', 'unique:exams,code'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],

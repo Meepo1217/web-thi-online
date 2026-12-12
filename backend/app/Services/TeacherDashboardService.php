@@ -19,7 +19,7 @@ class TeacherDashboardService extends BaseService
     /**
      * @return array<string, mixed>
      */
-    public function getOverview(): array
+    public function getOverview(User $actor): array
     {
         $completedStatuses = [
             ExamResultStatus::Submitted->value,
@@ -27,12 +27,19 @@ class TeacherDashboardService extends BaseService
             ExamResultStatus::Graded->value,
         ];
 
-        $avgScore = ExamResult::query()
+        $resultsQuery = ExamResult::query()->when(! $this->isAdmin($actor), function ($query) use ($actor): void {
+            $query->whereHas('session', function ($sessionQuery) use ($actor): void {
+                $sessionQuery->visibleTo($actor);
+            });
+        });
+
+        $avgScore = (clone $resultsQuery)
             ->whereIn('status', $completedStatuses)
             ->whereNotNull('score')
             ->avg('score');
 
         $questionsByDifficulty = Question::query()
+            ->visibleTo($actor)
             ->selectRaw('difficulty, COUNT(*) as total')
             ->groupBy('difficulty')
             ->pluck('total', 'difficulty')
@@ -40,6 +47,7 @@ class TeacherDashboardService extends BaseService
             ->all();
 
         $recentSessions = ExamSession::query()
+            ->visibleTo($actor)
             ->with(['exam:id,code,title'])
             ->withCount([
                 'results',
@@ -67,18 +75,29 @@ class TeacherDashboardService extends BaseService
             ])
             ->all();
 
+        $totalViolationsCount = ExamViolation::query()
+            ->when(! $this->isAdmin($actor), function ($query) use ($actor): void {
+                $query->whereHas('examResult.session', function ($sessionQuery) use ($actor): void {
+                    $sessionQuery->visibleTo($actor);
+                });
+            })
+            ->count();
+
         return [
             'kpi' => [
                 'subjects_count' => Subject::count(),
                 'chapters_count' => Chapter::count(),
-                'questions_count' => Question::count(),
-                'exams_count' => Exam::count(),
-                'sessions_count' => ExamSession::count(),
-                'ongoing_sessions_count' => ExamSession::where('status', ExamSessionStatus::Ongoing->value)->count(),
+                'questions_count' => Question::query()->visibleTo($actor)->count(),
+                'exams_count' => Exam::query()->visibleTo($actor)->count(),
+                'sessions_count' => ExamSession::query()->visibleTo($actor)->count(),
+                'ongoing_sessions_count' => ExamSession::query()
+                    ->visibleTo($actor)
+                    ->where('status', ExamSessionStatus::Ongoing->value)
+                    ->count(),
                 'students_count' => User::where('role', UserRole::Student->value)->count(),
-                'submitted_results_count' => ExamResult::whereIn('status', $completedStatuses)->count(),
+                'submitted_results_count' => (clone $resultsQuery)->whereIn('status', $completedStatuses)->count(),
                 'avg_score' => $avgScore !== null ? round((float) $avgScore, 2) : null,
-                'total_violations_count' => ExamViolation::count(),
+                'total_violations_count' => $totalViolationsCount,
             ],
             'questions_by_difficulty' => [
                 'easy' => $questionsByDifficulty['easy'] ?? 0,
