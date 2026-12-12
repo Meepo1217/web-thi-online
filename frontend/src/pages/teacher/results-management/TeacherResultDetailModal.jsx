@@ -1,17 +1,16 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   IconClose,
   IconCheck,
   IconClock,
   IconDownload,
-  IconFileText,
   IconLightbulb
 } from '../../../components/ui/icons';
 
 export default function TeacherResultDetailModal({ isOpen, onClose, submission }) {
-  if (!isOpen || !submission) return null;
-
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'correct' | 'wrong' | 'skip'
+
+  if (!isOpen || !submission) return null;
 
   // Dữ liệu câu hỏi chi tiết từ submission hoặc mock chuẩn bài thi
   const questions = submission.questions || [
@@ -279,6 +278,11 @@ export default function TeacherResultDetailModal({ isOpen, onClose, submission }
                         </div>
                       );
                     })}
+                    {filteredQuestions.length === 0 && (
+                      <div className="tr-q-empty-state">
+                        Chưa có dữ liệu chi tiết câu trả lời cho thí sinh này.
+                      </div>
+                    )}
                   </div>
 
                   {/* Solution Box */}

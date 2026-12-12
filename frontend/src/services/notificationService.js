@@ -52,4 +52,28 @@ export const notificationService = {
     const response = await apiClient.post('/admin/notifications/bulk', { ids, action });
     return response.data;
   },
+
+  async getHeaderNotifications(params = {}) {
+    const response = await apiClient.get('/notifications', { params });
+    return {
+      notifications: response.data?.data || [],
+      unreadCount: Number(response.data?.unread_count ?? 0),
+    };
+  },
+
+  async markAsRead(id, params = {}) {
+    const response = await apiClient.patch(`/notifications/${id}/read`, params);
+    return {
+      notification: response.data?.data,
+      unreadCount: Number(response.data?.unread_count ?? 0),
+    };
+  },
+
+  async markAllAsRead(params = {}) {
+    const response = await apiClient.patch('/notifications/read-all', params);
+    return {
+      affected: Number(response.data?.affected ?? 0),
+      unreadCount: Number(response.data?.unread_count ?? 0),
+    };
+  },
 };

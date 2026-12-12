@@ -1,120 +1,123 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { extractApiErrorMessage } from '../../../services/apiClient';
+import { dashboardService } from '../../../services/dashboardService';
 import './admin-dashboard.css';
 
-// Dữ liệu lượt truy cập 12 tháng
-const MONTHLY_TRAFFIC = [
-  { month: 'T1', visits: 7200, label: 'Tháng 1' },
-  { month: 'T2', visits: 6400, label: 'Tháng 2' },
-  { month: 'T3', visits: 8900, label: 'Tháng 3' },
-  { month: 'T4', visits: 10200, label: 'Tháng 4' },
-  { month: 'T5', visits: 11500, label: 'Tháng 5' },
-  { month: 'T6', visits: 12800, label: 'Tháng 6' },
-  { month: 'T7', visits: 9100, label: 'Tháng 7' },
-  { month: 'T8', visits: 8400, label: 'Tháng 8' },
-  { month: 'T9', visits: 14200, label: 'Tháng 9' },
-  { month: 'T10', visits: 18450, label: 'Tháng 10 (Cao nhất)' },
-  { month: 'T11', visits: 16300, label: 'Tháng 11' },
-  { month: 'T12', visits: 15100, label: 'Tháng 12' },
-];
+const formatNumber = (value) => {
+  if (value === null || value === undefined || value === '') {
+    return '—';
+  }
 
-// Danh sách kỳ thi gần đây
-const INITIAL_EXAMS = [
-  {
-    id: 'EX-2026-001',
-    name: 'Kiểm tra Giữa kỳ Giải tích 1 - Nhóm 03',
-    department: 'Khoa Công nghệ Thông tin',
-    questions: 50,
-    status: 'active',
-    statusLabel: 'Đang diễn ra',
-    enrolled: 1250,
-    total: 1500,
-    date: '21/11/2026',
-    time: '08:00 - 09:30',
-  },
-  {
-    id: 'EX-2026-002',
-    name: 'Khảo sát Năng lực Tiếng Anh Chuyên ngành B2',
-    department: 'Trung tâm Khảo thí & Ngoại ngữ',
-    questions: 60,
-    status: 'upcoming',
-    statusLabel: 'Sắp tới',
-    enrolled: 2840,
-    total: 3000,
-    date: '24/11/2026',
-    time: '14:00 - 16:00',
-  },
-  {
-    id: 'EX-2026-003',
-    name: 'Thi Kết thúc học phần Cơ học Đất & Nền móng',
-    department: 'Khoa Xây dựng Dân dụng',
-    questions: 40,
-    status: 'active',
-    statusLabel: 'Đang diễn ra',
-    enrolled: 850,
-    total: 900,
-    date: '21/11/2026',
-    time: '10:00 - 11:15',
-  },
-  {
-    id: 'EX-2026-004',
-    name: 'Đánh giá Kỹ năng Tin học Văn phòng MOS',
-    department: 'Phòng Đào tạo Đại học',
-    questions: 45,
-    status: 'completed',
-    statusLabel: 'Đã kết thúc',
-    enrolled: 1420,
-    total: 1420,
-    date: '19/11/2026',
-    time: '15:30 - 17:00',
-  },
-  {
-    id: 'EX-2026-005',
-    name: 'Kiểm tra Thường kỳ Sức bền Vật liệu - Lớp CLC',
-    department: 'Khoa Cầu đường',
-    questions: 35,
-    status: 'upcoming',
-    statusLabel: 'Sắp tới',
-    enrolled: 420,
-    total: 450,
-    date: '26/11/2026',
-    time: '08:30 - 09:30',
-  },
-];
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toLocaleString('en-US') : '—';
+};
+
+const formatAverage = (value) => {
+  if (value === null || value === undefined) {
+    return '—';
+  }
+
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '—';
+};
+
+const formatDateTime = (value) => {
+  if (!value) {
+    return '—';
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '—';
+  }
+
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date).reduce((result, part) => {
+    result[part.type] = part.value;
+    return result;
+  }, {});
+
+  return `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}/${parts.year}`;
+};
 
 export default function AdminDashboard() {
-  const [selectedYear, setSelectedYear] = useState('2026');
-  const [hoveredData, setHoveredData] = useState(MONTHLY_TRAFFIC[9]); // Mặc định tháng 10
-  const [exams, setExams] = useState(INITIAL_EXAMS);
+  const navigate = useNavigate();
+  const [selectedYear, setSelectedYear] = useState(String(new Date().getFullYear()));
+  const [dashboardResult, setDashboardResult] = useState(null);
+  const [hoveredData, setHoveredData] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
+  const [retryCount, setRetryCount] = useState(0);
+  const availableYears = Array.from({ length: 5 }, (_, index) => new Date().getFullYear() - index);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    dashboardService.getDashboard(selectedYear, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setDashboardResult({ year: selectedYear, retryCount, data, error: '' });
+          setHoveredData(null);
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setDashboardResult({
+            year: selectedYear,
+            retryCount,
+            data: null,
+            error: extractApiErrorMessage(error, 'Không thể tải dữ liệu Dashboard.'),
+          });
+        }
+      });
+
+    return () => controller.abort();
+  }, [selectedYear, retryCount]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const handleDeleteExam = (id) => {
-    if (window.confirm('Bạn có chắc chắn muốn xóa kỳ thi này khỏi danh sách quản lý?')) {
-      setExams((prev) => prev.filter((item) => item.id !== id));
-      showToast('Đã xóa kỳ thi thành công.');
-    }
-  };
-
-  // Tính toán tọa độ biểu đồ SVG
-  const maxVisits = 20000;
-  const chartHeight = 200;
+  const currentResult = dashboardResult?.year === selectedYear
+    && dashboardResult?.retryCount === retryCount
+    ? dashboardResult
+    : null;
+  const dashboardData = currentResult?.data ?? null;
+  const errorMessage = currentResult?.error ?? '';
+  const isLoading = currentResult === null;
+  const kpi = dashboardData?.kpi;
+  const topExams = dashboardData?.top_exams ?? dashboardData?.recent_exams ?? [];
+  const monthlyVisits = dashboardData?.monthly_visits ?? [];
+  const monthlySummary = dashboardData?.monthly_visit_summary;
+  const maxMonthlyVisits = Math.max(0, ...monthlyVisits.map((item) => item.count));
+  const chartMaximum = Math.max(5, Math.ceil(maxMonthlyVisits / 5) * 5);
+  const hasMonthlyActivity = monthlyVisits.some((item) => item.count > 0);
+  const chartHeight = 256;
   const chartWidth = 800;
   const barWidth = 28;
-  const spacing = chartWidth / MONTHLY_TRAFFIC.length;
-
-  const points = MONTHLY_TRAFFIC.map((item, idx) => {
+  const spacing = chartWidth / Math.max(monthlyVisits.length, 1);
+  const gridValues = [0, 1, 2, 3, 4].map((step) => ({
+    value: Math.round((chartMaximum * step) / 4),
+    y: chartHeight - (chartHeight * step) / 4,
+  }));
+  const points = monthlyVisits.map((item, idx) => {
     const x = idx * spacing + spacing / 2;
-    const y = chartHeight - (item.visits / maxVisits) * (chartHeight - 30);
+    const y = chartHeight - (item.count / chartMaximum) * chartHeight;
     return { x, y, ...item };
   });
 
   const polylineStr = points.map((p) => `${p.x},${p.y}`).join(' ');
-  const areaPathStr = `M ${points[0].x},${chartHeight} L ${polylineStr.replace(/ /g, ' L ')} L ${points[points.length - 1].x},${chartHeight} Z`;
-
+  const areaPathStr = points.length > 0
+    ? `M ${points[0].x},${chartHeight} L ${polylineStr.replace(/ /g, ' L ')} L ${points[points.length - 1].x},${chartHeight} Z`
+    : '';
   return (
     <div className="admin-dashboard-container">
       {/* Toast Notification */}
@@ -136,13 +139,24 @@ export default function AdminDashboard() {
         </div>
       )}
 
+      {errorMessage && (
+        <div className="admin-dashboard-state admin-dashboard-state--error" role="alert">
+          <span>{errorMessage}</span>
+          <button type="button" onClick={() => setRetryCount((count) => count + 1)}>
+            Thử lại
+          </button>
+        </div>
+      )}
+      {isLoading && (
+        <div className="admin-dashboard-state" role="status" aria-live="polite">
+          Đang tải dữ liệu Dashboard...
+        </div>
+      )}
+
       {/* 1. Header Row: Title & Action Buttons */}
       <div className="admin-page-header">
         <div className="admin-page-header__left">
           <h1 className="admin-page-header__title">Thống kê hệ thống</h1>
-          <p className="admin-page-header__subtitle">
-            Tổng quan các chỉ số vận hành, lưu lượng truy cập và hoạt động khảo thí thời gian thực.
-          </p>
         </div>
 
         <div className="admin-page-header__actions">
@@ -164,7 +178,7 @@ export default function AdminDashboard() {
           <button
             type="button"
             className="admin-btn admin-btn-primary"
-            onClick={() => showToast('Điều hướng tới trình tạo kỳ thi mới...')}
+            onClick={() => navigate('/admin/exams?action=create')}
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <line x1="12" y1="5" x2="12" y2="19" />
@@ -191,18 +205,14 @@ export default function AdminDashboard() {
             </div>
           </div>
           <div className="admin-kpi-card__middle">
-            <span className="admin-kpi-card__value">48,250</span>
+            <span className="admin-kpi-card__value">{formatNumber(kpi?.students?.total)}</span>
             <span className="admin-kpi-card__unit">thí sinh</span>
           </div>
           <div className="admin-kpi-card__bottom">
-            <span className="admin-kpi-badge positive">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                <polyline points="18 15 12 9 6 15" />
-              </svg>
-              +12.5%
-            </span>
-            <span className="admin-kpi-card__subtext">so với tháng trước</span>
+            <span className="admin-kpi-badge positive">{dashboardData ? formatNumber(kpi?.students?.active) : 'Đang tải'}</span>
+            <span className="admin-kpi-card__subtext">thí sinh hoạt động</span>
           </div>
+          <span className="admin-kpi-card__glow" aria-hidden="true" />
         </div>
 
         {/* Card 2: Đề thi kích hoạt */}
@@ -218,24 +228,20 @@ export default function AdminDashboard() {
             </div>
           </div>
           <div className="admin-kpi-card__middle">
-            <span className="admin-kpi-card__value">1,420</span>
+            <span className="admin-kpi-card__value">{formatNumber(kpi?.exams?.active)}</span>
             <span className="admin-kpi-card__unit">đề thi</span>
           </div>
           <div className="admin-kpi-card__bottom">
-            <span className="admin-kpi-badge positive">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                <polyline points="18 15 12 9 6 15" />
-              </svg>
-              +8.2%
-            </span>
-            <span className="admin-kpi-card__subtext">so với tháng trước</span>
+            <span className="admin-kpi-badge positive">{dashboardData ? formatNumber(kpi?.exams?.total) : 'Đang tải'}</span>
+            <span className="admin-kpi-card__subtext">tổng số đề thi</span>
           </div>
+          <span className="admin-kpi-card__glow" aria-hidden="true" />
         </div>
 
         {/* Card 3: Lượt thi hoàn thành */}
         <div className="admin-kpi-card">
           <div className="admin-kpi-card__top">
-            <span className="admin-kpi-card__title">Lượt thi hoàn thành</span>
+            <span className="admin-kpi-card__title">Lượt thi ghi nhận</span>
             <div className="admin-kpi-card__icon-box purple">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <polyline points="20 6 9 17 4 12" />
@@ -243,24 +249,20 @@ export default function AdminDashboard() {
             </div>
           </div>
           <div className="admin-kpi-card__middle">
-            <span className="admin-kpi-card__value">128,450</span>
+            <span className="admin-kpi-card__value">{formatNumber(kpi?.exams?.attempts)}</span>
             <span className="admin-kpi-card__unit">lượt thi</span>
           </div>
           <div className="admin-kpi-card__bottom">
-            <span className="admin-kpi-badge positive">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                <polyline points="18 15 12 9 6 15" />
-              </svg>
-              +15.3%
-            </span>
-            <span className="admin-kpi-card__subtext">so với tháng trước</span>
+            <span className="admin-kpi-badge positive">{dashboardData ? formatNumber(kpi?.exams?.active) : 'Đang tải'}</span>
+            <span className="admin-kpi-card__subtext">đề thi đang kích hoạt</span>
           </div>
+          <span className="admin-kpi-card__glow" aria-hidden="true" />
         </div>
 
         {/* Card 4: Tỷ lệ hoàn thành */}
         <div className="admin-kpi-card">
           <div className="admin-kpi-card__top">
-            <span className="admin-kpi-card__title">Tỷ lệ hoàn thành</span>
+            <span className="admin-kpi-card__title">Ngân hàng câu hỏi</span>
             <div className="admin-kpi-card__icon-box amber">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="12" cy="12" r="10" />
@@ -269,18 +271,14 @@ export default function AdminDashboard() {
             </div>
           </div>
           <div className="admin-kpi-card__middle">
-            <span className="admin-kpi-card__value">94.2%</span>
-            <span className="admin-kpi-card__unit">tỷ lệ đạt</span>
+            <span className="admin-kpi-card__value">{formatNumber(kpi?.subjects?.total)}</span>
+            <span className="admin-kpi-card__unit">môn học</span>
           </div>
           <div className="admin-kpi-card__bottom">
-            <span className="admin-kpi-badge positive">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                <polyline points="18 15 12 9 6 15" />
-              </svg>
-              +2.1%
-            </span>
-            <span className="admin-kpi-card__subtext">so với tháng trước</span>
+            <span className="admin-kpi-badge positive">{dashboardData ? formatNumber(kpi?.notifications?.unread) : 'Đang tải'}</span>
+            <span className="admin-kpi-card__subtext">thông báo chưa đọc</span>
           </div>
+          <span className="admin-kpi-card__glow" aria-hidden="true" />
         </div>
       </div>
 
@@ -288,44 +286,85 @@ export default function AdminDashboard() {
       <div className="admin-card">
         <div className="admin-card__header">
           <div className="admin-card__title-wrap">
-            <h2 className="admin-card__title">
-              Thống kê số lượt truy cập hệ thống theo tháng
-            </h2>
-            <p className="admin-card__subtitle">
-              Monthly Traffic & Access Statistics — Theo dõi tần suất truy cập phục vụ các đợt thi tập trung
-            </p>
+            <h2 className="admin-card__title">Số lượt truy cập hệ thống theo tháng</h2>
           </div>
 
           <div className="admin-card__controls">
+            <svg width="12" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <path d="M16 3v4M8 3v4M3 10h18" />
+            </svg>
             <select
               className="admin-select"
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}
             >
-              <option value="2026">Năm 2026</option>
-              <option value="2025">Năm 2025</option>
+              {availableYears.map((year) => (
+                <option key={year} value={year}>Năm {year}</option>
+              ))}
             </select>
+            <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true">
+              <path d="m1 1 4 4 4-4" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
           </div>
         </div>
 
         {/* 3 Summary Mini Sub-Cards */}
         <div className="admin-chart-subcards">
           <div className="admin-chart-subcard">
-            <span className="admin-chart-subcard__label">Lượt truy cập cao nhất</span>
-            <span className="admin-chart-subcard__value">18,450 lượt</span>
-            <span className="admin-chart-subcard__detail">Tháng 10 • Kỳ thi Giữa kỳ HK1</span>
+            <div className="admin-chart-subcard__content">
+              <span className="admin-chart-subcard__label">Tổng lượt truy cập</span>
+              <div className="admin-chart-subcard__value-row">
+                <span className="admin-chart-subcard__value">
+                  {dashboardData ? formatNumber(monthlySummary?.total_visits) : '—'}
+                </span>
+                <span className="admin-chart-subcard__unit">
+                  {dashboardData ? 'lượt truy cập' : ''}
+                </span>
+              </div>
+            </div>
+            <span className="admin-chart-subcard__icon blue" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M3 3v18h18" />
+                <path d="m19 9-5 5-4-4-5 5" />
+              </svg>
+            </span>
           </div>
 
           <div className="admin-chart-subcard">
-            <span className="admin-chart-subcard__label">Trung bình mỗi tháng</span>
-            <span className="admin-chart-subcard__value">10,704 lượt</span>
-            <span className="admin-chart-subcard__detail">Tăng trưởng ổn định +18% so với 2025</span>
+            <div className="admin-chart-subcard__content">
+              <span className="admin-chart-subcard__label">Trung bình lượt truy cập mỗi tháng</span>
+              <div className="admin-chart-subcard__value-row">
+                <span className="admin-chart-subcard__value">{formatAverage(monthlySummary?.average_visits_per_month)}</span>
+                <span className="admin-chart-subcard__unit">lượt truy cập</span>
+              </div>
+            </div>
+            <span className="admin-chart-subcard__icon slate" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            </span>
           </div>
 
           <div className="admin-chart-subcard">
-            <span className="admin-chart-subcard__label">Tăng trưởng đỉnh điểm</span>
-            <span className="admin-chart-subcard__value">+34.8%</span>
-            <span className="admin-chart-subcard__detail">Giai đoạn chuyển giao Q3 — Q4</span>
+            <div className="admin-chart-subcard__content">
+              <span className="admin-chart-subcard__label">Tháng truy cập nhiều nhất</span>
+              <div className="admin-chart-subcard__value-row">
+                <span className="admin-chart-subcard__value blue-text">
+                  {monthlySummary?.peak_month ? `Tháng ${monthlySummary.peak_month}` : '—'}
+                </span>
+                <span className="admin-chart-subcard__unit">
+                  {dashboardData ? `${formatNumber(monthlySummary?.peak_visits)} lượt truy cập` : ''}
+                </span>
+              </div>
+            </div>
+            <span className="admin-chart-subcard__icon green" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M3 17 9 11l4 4 8-8" />
+                <path d="M15 7h6v6" />
+              </svg>
+            </span>
           </div>
         </div>
 
@@ -334,8 +373,11 @@ export default function AdminDashboard() {
           {hoveredData && (
             <div className="chart-tooltip-box">
               <span>{hoveredData.label}:</span>
-              <strong>{hoveredData.visits.toLocaleString('vi-VN')} lượt truy cập</strong>
+              <strong>{formatNumber(hoveredData.count)} lượt truy cập</strong>
             </div>
+          )}
+          {!isLoading && !errorMessage && !hasMonthlyActivity && (
+            <div className="admin-chart-empty">Chưa có lượt truy cập trong năm {selectedYear}.</div>
           )}
 
           <svg
@@ -361,10 +403,9 @@ export default function AdminDashboard() {
             </defs>
 
             {/* Grid Lines & Y-Axis Labels */}
-            {[0, 5000, 10000, 15000, 20000].map((val) => {
-              const y = chartHeight - (val / maxVisits) * (chartHeight - 30);
+            {gridValues.map(({ value, y }) => {
               return (
-                <g key={val}>
+                <g key={value}>
                   <line
                     x1="0"
                     y1={y}
@@ -377,7 +418,7 @@ export default function AdminDashboard() {
                     y={y - 4}
                     className="chart-axis-label"
                   >
-                    {val === 0 ? '0' : `${val / 1000}k`}
+                    {formatNumber(value)}
                   </text>
                 </g>
               );
@@ -391,7 +432,7 @@ export default function AdminDashboard() {
 
             {/* Columns (Bars) & X-Axis Month Labels */}
             {points.map((p) => {
-              const bHeight = (p.visits / maxVisits) * (chartHeight - 30);
+              const bHeight = (p.count / chartMaximum) * chartHeight;
               const bY = chartHeight - bHeight;
               const isHovered = hoveredData?.month === p.month;
 
@@ -429,27 +470,41 @@ export default function AdminDashboard() {
                     fontWeight={isHovered ? '700' : '500'}
                     fill={isHovered ? '#0051D5' : '#64748B'}
                   >
-                    {p.month}
+                    {p.month_label}
                   </text>
                 </g>
               );
             })}
           </svg>
         </div>
+
+        <div className="admin-chart-legend">
+          <div className="admin-chart-legend__items">
+            <span className="admin-chart-legend__item">
+              <span className="admin-chart-legend__bar-swatch" aria-hidden="true" />
+              <span>Lượt truy cập theo tháng</span>
+            </span>
+            <span className="admin-chart-legend__item">
+              <span className="admin-chart-legend__line-swatch" aria-hidden="true" />
+              <span>Xu hướng tăng trưởng</span>
+            </span>
+          </div>
+          <span className="admin-chart-legend__meta">Dữ liệu năm {selectedYear}</span>
+        </div>
       </div>
 
-      {/* 4. Recent Online Exams Table Card */}
+      {/* 4. Top 10 Ranked Exams Table Card */}
       <div className="admin-card admin-table-card">
         <div className="admin-table-header">
           <div className="admin-table-header__left">
-            <h2 className="admin-card__title">Các kỳ thi trực tuyến gần đây</h2>
-            <span className="admin-badge-count">{exams.length} kỳ thi</span>
+            <h2 className="admin-card__title">Bảng xếp hạng Top 10 đề thi</h2>
+            <span className="admin-badge-count">TOP {formatNumber(topExams.length)}</span>
           </div>
 
           <div className="admin-page-header__actions">
             <button
               type="button"
-              className="admin-btn admin-btn-secondary"
+              className="admin-btn admin-btn-table-secondary"
               onClick={() => showToast('Đang xuất dữ liệu bảng ra file Excel...')}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -462,8 +517,8 @@ export default function AdminDashboard() {
 
             <button
               type="button"
-              className="admin-btn admin-btn-secondary"
-              onClick={() => showToast('Mở danh sách quản lý tất cả kỳ thi...')}
+              className="admin-btn admin-btn-table-primary"
+              onClick={() => navigate('/admin/exams')}
             >
               <span>Xem tất cả</span>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -477,77 +532,84 @@ export default function AdminDashboard() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Tên kỳ thi & Đơn vị</th>
-                <th>Số câu</th>
-                <th>Trạng thái</th>
-                <th>Số lượng thí sinh</th>
+                <th>Tên kỳ thi</th>
+                <th>Số câu hỏi</th>
+                <th>Thời lượng làm bài</th>
+                <th>Lượt thi</th>
                 <th>Thời gian thi</th>
-                <th style={{ textAlign: 'right' }}>Thao tác</th>
+                <th className="admin-table__actions-heading">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {exams.map((exam) => {
-                const percent = Math.round((exam.enrolled / exam.total) * 100);
-
+              {isLoading ? (
+                <tr>
+                  <td colSpan="6" className="admin-table-state">Đang tải danh sách đề thi...</td>
+                </tr>
+              ) : topExams.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="admin-table-state">
+                    {errorMessage ? 'Không thể tải danh sách đề thi.' : 'Chưa có đề thi nào.'}
+                  </td>
+                </tr>
+              ) : topExams.map((exam) => {
+                const examTarget = `/admin/exams/${exam.id}`;
                 return (
-                  <tr key={exam.id}>
-                    {/* Tên kỳ thi */}
+                  <tr
+                    key={exam.id}
+                    className="admin-table-row--clickable"
+                    onClick={() => navigate(examTarget)}
+                  >
                     <td>
-                      <div className="exam-name-cell">
-                        <span className="exam-name-cell__title">{exam.name}</span>
-                        <div className="exam-name-cell__meta">
-                          <span className="exam-code-tag">{exam.id}</span>
-                          <span>•</span>
-                          <span>{exam.department}</span>
-                        </div>
-                      </div>
+                      <button
+                        type="button"
+                        className="exam-name-link exam-name-cell__title"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(examTarget);
+                        }}
+                      >
+                        {exam.name}
+                      </button>
                     </td>
 
-                    {/* Số câu */}
                     <td>
-                      <strong>{exam.questions}</strong> câu
+                      <span className="exam-questions">{formatNumber(exam.question_count)} câu</span>
                     </td>
 
-                    {/* Trạng thái */}
                     <td>
-                      <span className={`exam-status-pill ${exam.status}`}>
-                        {exam.status === 'active' && <span className="status-dot-pulse" />}
-                        {exam.statusLabel}
+                      <span className="exam-duration">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M12 7v5l3 2" />
+                        </svg>
+                        {formatNumber(exam.duration_minutes)} phút
                       </span>
                     </td>
 
-                    {/* Số lượng thí sinh */}
                     <td>
                       <div className="candidate-cell">
-                        <div className="candidate-cell__numbers">
-                          <span>{exam.enrolled.toLocaleString('vi-VN')} / {exam.total.toLocaleString('vi-VN')}</span>
-                          <span>{percent}%</span>
-                        </div>
-                        <div className="candidate-cell__bar">
-                          <div
-                            className="candidate-cell__fill"
-                            style={{ width: `${percent}%` }}
-                          />
-                        </div>
+                        <strong>{formatNumber(exam.attempts)}</strong>
+                        <span>lượt thi</span>
                       </div>
                     </td>
 
-                    {/* Thời gian thi */}
                     <td>
                       <div className="time-cell">
-                        <span className="time-cell__date">{exam.date}</span>
-                        <span className="time-cell__window">{exam.time}</span>
+                        <span className="time-cell__start">BĐ: {formatDateTime(exam.starts_at)}</span>
+                        <span className="time-cell__end">KT: {formatDateTime(exam.ends_at)}</span>
                       </div>
                     </td>
 
-                    {/* Thao tác */}
-                    <td style={{ textAlign: 'right' }}>
-                      <div className="table-actions" style={{ justifyContent: 'flex-end' }}>
+                    <td className="admin-table__actions-cell">
+                      <div className="table-actions">
                         <button
                           type="button"
                           className="table-action-btn"
                           title="Xem chi tiết kỳ thi"
-                          onClick={() => showToast(`Chi tiết kỳ thi: ${exam.name}`)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(examTarget);
+                          }}
                         >
                           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -559,7 +621,10 @@ export default function AdminDashboard() {
                           type="button"
                           className="table-action-btn"
                           title="Chỉnh sửa thông số"
-                          onClick={() => showToast(`Chỉnh sửa kỳ thi: ${exam.name}`)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/admin/exams?examId=${exam.id}&action=edit`);
+                          }}
                         >
                           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -567,17 +632,6 @@ export default function AdminDashboard() {
                           </svg>
                         </button>
 
-                        <button
-                          type="button"
-                          className="table-action-btn delete"
-                          title="Xóa kỳ thi"
-                          onClick={() => handleDeleteExam(exam.id)}
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <polyline points="3 6 5 6 21 6" />
-                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                          </svg>
-                        </button>
                       </div>
                     </td>
                   </tr>

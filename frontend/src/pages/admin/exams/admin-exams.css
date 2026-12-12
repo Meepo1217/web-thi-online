@@ -482,6 +482,18 @@
   color: #0B1C30;
 }
 
+.exam-title-trigger {
+  padding: 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.exam-title-trigger:hover {
+  color: #1D4ED8;
+}
+
 .exam-meta-sub {
   display: flex;
   align-items: center;
@@ -611,6 +623,15 @@
 
 .btn-exam-action.status-btn {
   color: #D97706;
+}
+
+.btn-exam-action.view-btn {
+  color: #1D4ED8;
+}
+
+.btn-exam-action.view-btn:hover {
+  background: #EFF6FF;
+  border-color: #BFDBFE;
 }
 
 .btn-exam-action.status-btn:hover {

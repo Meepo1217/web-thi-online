@@ -2,10 +2,18 @@
 
 namespace App\Providers;
 
+use App\Repositories\Contracts\ChapterRepositoryInterface;
+use App\Repositories\Contracts\DashboardRepositoryInterface;
+use App\Repositories\Contracts\ExamRepositoryInterface;
 use App\Repositories\Contracts\NotificationRepositoryInterface;
+use App\Repositories\Contracts\QuestionRepositoryInterface;
 use App\Repositories\Contracts\SubjectRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
+use App\Repositories\Eloquent\ChapterRepository;
+use App\Repositories\Eloquent\DashboardRepository;
+use App\Repositories\Eloquent\ExamRepository;
 use App\Repositories\Eloquent\NotificationRepository;
+use App\Repositories\Eloquent\QuestionRepository;
 use App\Repositories\Eloquent\SubjectRepository;
 use App\Repositories\Eloquent\UserRepository;
 use Illuminate\Support\ServiceProvider;
@@ -17,6 +25,11 @@ class RepositoryServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(ChapterRepositoryInterface::class, ChapterRepository::class);
+        $this->app->bind(DashboardRepositoryInterface::class, DashboardRepository::class);
+        $this->app->bind(ExamRepositoryInterface::class, ExamRepository::class);
+        $this->app->bind(QuestionRepositoryInterface::class, QuestionRepository::class);
+
         $this->app->bind(
             NotificationRepositoryInterface::class,
             NotificationRepository::class

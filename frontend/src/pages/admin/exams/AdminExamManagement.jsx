@@ -1,273 +1,416 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import './admin-exams.css';
+import AdminExamInfo from './AdminExamInfo';
+import AdminExamDetail from './AdminExamDetail';
+import AdminExamCreateBasic from './AdminExamCreateBasic';
+import AdminExamCreatePreview from './AdminExamCreatePreview';
+import AdminExamCreateSettings from './AdminExamCreateSettings';
+import { extractApiErrorMessage } from '../../../services/apiClient';
+import { examService } from '../../../services/examService';
+import { subjectService } from '../../../services/subjectService';
 
-// Dữ liệu mẫu chuẩn xác từ Figma Auto Layout Spec 1280px
-const INITIAL_EXAMS = [
-  {
-    id: 'EX-001',
-    code: 'MATH-2026',
-    name: 'Khảo sát môn Toán THPT Quốc Gia 2026',
-    subject: 'Toán học',
-    questions: 50,
-    duration: 90,
-    attempts: 12850,
-    startDate: '08:00 15/10/2026',
-    endDate: '17:00 25/10/2026',
-    status: 'active',
-    statusLabel: 'Đang diễn ra',
-  },
-  {
-    id: 'EX-002',
-    code: 'HSA-2026',
-    name: 'Thi thử Đánh giá năng lực ĐHQG Hà Nội (HSA)',
-    subject: 'ĐGNL Tổng hợp',
-    questions: 150,
-    duration: 195,
-    attempts: 9640,
-    startDate: '07:30 01/11/2026',
-    endDate: '18:00 05/11/2026',
-    status: 'active',
-    statusLabel: 'Đang diễn ra',
-  },
-  {
-    id: 'EX-003',
-    code: 'ENG-B1',
-    name: 'Tiếng Anh B1 Chuẩn đầu ra ĐH (VSTEP)',
-    subject: 'Ngoại ngữ',
-    questions: 60,
-    duration: 120,
-    attempts: 8320,
-    startDate: '08:00 20/11/2026',
-    endDate: '17:00 22/11/2026',
-    status: 'active',
-    statusLabel: 'Đang diễn ra',
-  },
-  {
-    id: 'EX-004',
-    code: 'OOP-CPP',
-    name: 'Lập trình Hướng đối tượng & C++',
-    subject: 'Công nghệ thông tin',
-    questions: 40,
-    duration: 60,
-    attempts: 6740,
-    startDate: '09:00 05/12/2026',
-    endDate: '16:30 10/12/2026',
-    status: 'upcoming',
-    statusLabel: 'Sắp tới',
-  },
-  {
-    id: 'EX-005',
-    code: 'CALC-01',
-    name: 'Giải tích 1 & Đại số tuyến tính',
-    subject: 'Toán cao cấp',
-    questions: 50,
-    duration: 90,
-    attempts: 5980,
-    startDate: '08:00 12/12/2026',
-    endDate: '17:00 18/12/2026',
-    status: 'upcoming',
-    statusLabel: 'Sắp tới',
-  },
-  {
-    id: 'EX-006',
-    code: 'PHI-01',
-    name: 'Triết học Mác - Lênin',
-    subject: 'Lý luận chính trị',
-    questions: 60,
-    duration: 60,
-    attempts: 5410,
-    startDate: '13:30 20/12/2026',
-    endDate: '17:00 24/12/2026',
-    status: 'locked',
-    statusLabel: 'Bị khóa',
-  },
-];
+const createInitialDraft = (exam = null) => {
+  const defaultDate = new Date();
+  const defaultDateValue = [
+    defaultDate.getFullYear(),
+    String(defaultDate.getMonth() + 1).padStart(2, '0'),
+    String(defaultDate.getDate()).padStart(2, '0'),
+  ].join('-');
+  const parseDate = (dateValue) => {
+    const datePart = dateValue?.split(' ')[1];
+    if (!datePart) {
+      return defaultDateValue;
+    }
+
+    const [day, month, year] = datePart.split('/');
+    return `${year}-${month}-${day}`;
+  };
+  const parseTime = (dateValue, fallback) => dateValue?.split(' ')[0] || fallback;
+
+  return {
+    name: exam?.name || '',
+    code: exam?.code || `EXAM-${Date.now().toString(36).toUpperCase()}`,
+    subject: exam?.subject || '',
+    description: exam?.description || '',
+    duration: exam?.duration || 90,
+    questionCount: exam?.questions || 1,
+    status: exam?.status || 'upcoming',
+    privacy: exam?.privacy || 'private',
+    passwordEnabled: exam?.passwordEnabled ?? false,
+    password: exam?.password || '',
+    settings: {
+      startDate: exam?.settings?.startDate || parseDate(exam?.startDate),
+      startTime: exam?.settings?.startTime || parseTime(exam?.startDate, '08:00'),
+      endDate: exam?.settings?.endDate || parseDate(exam?.endDate),
+      endTime: exam?.settings?.endTime || parseTime(exam?.endDate, '17:00'),
+      maxAttempts: exam?.settings?.maxAttempts || 1,
+      allowRetake: exam?.settings?.allowRetake ?? true,
+      autoSubmit: exam?.settings?.autoSubmit ?? true,
+      randomizeQuestions: exam?.settings?.randomizeQuestions ?? false,
+      randomizeAnswers: exam?.settings?.randomizeAnswers ?? true,
+      blockCopyPaste: exam?.settings?.blockCopyPaste ?? true,
+      requireFullscreen: exam?.settings?.requireFullscreen ?? false,
+      detectTabSwitch: exam?.settings?.detectTabSwitch ?? true,
+      cameraMonitoring: exam?.settings?.cameraMonitoring ?? false,
+      disableContextMenu: exam?.settings?.disableContextMenu ?? true,
+      maxViolations: exam?.settings?.maxViolations || 3,
+      scoreVisibility: exam?.settings?.scoreVisibility || 'after-close',
+      allowReview: exam?.settings?.allowReview ?? true,
+      showCorrectAnswers: exam?.settings?.showCorrectAnswers ?? true,
+      showExplanations: exam?.settings?.showExplanations ?? true,
+      matrixEnabled: exam?.settings?.matrixEnabled ?? true,
+      selectedChapters: exam?.settings?.selectedChapters || [1, 0, 0, 0],
+      difficultyMatrix: exam?.settings?.difficultyMatrix || [1, 0, 0, 0],
+    },
+    questionItems: Array.isArray(exam?.questionItems) ? exam.questionItems : [],
+  };
+};
 
 export default function AdminExamManagement() {
-  const [exams, setExams] = useState(INITIAL_EXAMS);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { examId: routeExamId } = useParams();
+  const [exams, setExams] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [subjectsError, setSubjectsError] = useState('');
+  const [isSubjectsLoading, setIsSubjectsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
+  const [listError, setListError] = useState('');
+  const [pagination, setPagination] = useState({
+    current_page: 1,
+    last_page: 1,
+    per_page: 10,
+    total: 0,
+  });
+  const [kpiData, setKpiData] = useState({ total: 0, attempts: 0, active: 0, locked: 0 });
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [perPage, setPerPage] = useState('10');
   const [currentPage, setCurrentPage] = useState(1);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [isSaving, setIsSaving] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
-
-  // State Modal Tạo mới & Chỉnh sửa
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingExam, setEditingExam] = useState(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    code: '',
-    subject: 'Toán học',
-    questions: 50,
-    duration: 90,
-    startDate: '08:00 01/12/2026',
-    endDate: '17:00 10/12/2026',
-    status: 'active',
-  });
+  const [activeExam, setActiveExam] = useState(null);
+  const [screen, setScreen] = useState('list');
+  const [creationStep, setCreationStep] = useState(1);
+  const [examDraft, setExamDraft] = useState(() => createInitialDraft());
 
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Tính toán nhanh số liệu KPI
-  const kpiData = useMemo(() => {
-    const total = 1420 + (exams.length - INITIAL_EXAMS.length);
-    const active = exams.filter((e) => e.status === 'active').length;
-    const locked = exams.filter((e) => e.status === 'locked').length;
-    return {
-      total: total.toLocaleString('vi-VN'),
-      attempts: '128,450',
-      active: 24 + (active - 3),
-      locked: 12 + (locked - 1),
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(async () => {
+      setIsLoading(true);
+      setListError('');
+
+      try {
+        const result = await examService.getExams({
+          search: searchTerm.trim() || undefined,
+          status: statusFilter,
+          subject: subjectFilter === 'all' ? undefined : subjectFilter,
+          page: currentPage,
+          per_page: Number(perPage),
+        }, controller.signal);
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setExams(result.exams);
+        setPagination(result.meta);
+        setKpiData(result.kpi);
+
+        if (currentPage > result.meta.last_page) {
+          setCurrentPage(Math.max(1, result.meta.last_page));
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setExams([]);
+          setKpiData({ total: 0, attempts: 0, active: 0, locked: 0 });
+          setListError(extractApiErrorMessage(error, 'Không thể tải danh sách đề thi.'));
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
     };
-  }, [exams]);
+  }, [currentPage, perPage, refreshKey, searchTerm, statusFilter, subjectFilter]);
 
-  // Bộ lọc danh sách
-  const filteredExams = useMemo(() => {
-    return exams.filter((exam) => {
-      const matchSearch =
-        exam.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        exam.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        exam.subject.toLowerCase().includes(searchTerm.toLowerCase());
+  useEffect(() => {
+    let isMounted = true;
 
-      const matchStatus =
-        statusFilter === 'all' || exam.status === statusFilter;
+    subjectService.getSubjects({ per_page: 100, sort: 'name-asc' })
+      .then(({ subjects: loadedSubjects }) => {
+        if (isMounted) {
+          setSubjects(loadedSubjects);
+        }
+      })
+      .catch((error) => {
+        if (isMounted) {
+          setSubjectsError(extractApiErrorMessage(error, 'Không thể tải danh sách môn học.'));
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsSubjectsLoading(false);
+        }
+      });
 
-      const matchSubject =
-        subjectFilter === 'all' || exam.subject === subjectFilter;
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
-      return matchSearch && matchStatus && matchSubject;
-    });
-  }, [exams, searchTerm, statusFilter, subjectFilter]);
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const targetExamId = routeExamId || params.get('examId');
+    const action = params.get('action');
+
+    if (targetExamId) {
+      let isMounted = true;
+      examService.getExam(targetExamId)
+        .then((fullExam) => {
+          if (!isMounted) {
+            return;
+          }
+          if (action === 'edit') {
+            setEditingExam(fullExam);
+            setExamDraft(createInitialDraft(fullExam));
+            setCreationStep(1);
+            setScreen('create');
+          } else {
+            setActiveExam(fullExam);
+            setScreen('info');
+          }
+          if (!routeExamId) {
+            navigate('/admin/exams', { replace: true });
+          }
+        })
+        .catch((error) => {
+          if (isMounted) {
+            showToast(extractApiErrorMessage(error, 'Không thể tải thông tin đề thi.'));
+          }
+        });
+
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    if (action === 'create') {
+      setEditingExam(null);
+      setExamDraft(createInitialDraft());
+      setCreationStep(1);
+      setScreen('create');
+      navigate('/admin/exams', { replace: true });
+    }
+  }, [location.search, navigate, routeExamId]);
 
   // Khóa / Mở khóa đề thi
-  const handleToggleLock = (exam) => {
+  const handleToggleLock = async (exam) => {
     const nextStatus = exam.status === 'locked' ? 'active' : 'locked';
-    const nextLabel = nextStatus === 'locked' ? 'Bị khóa' : 'Đang diễn ra';
 
-    setExams((prev) =>
-      prev.map((e) =>
-        e.id === exam.id
-          ? { ...e, status: nextStatus, statusLabel: nextLabel }
-          : e
-      )
-    );
-
-    showToast(
-      nextStatus === 'locked'
-        ? `Đã khóa kỳ thi: ${exam.name}`
-        : `Đã mở khóa kỳ thi: ${exam.name}`
-    );
+    try {
+      const updatedExam = await examService.updateStatus(exam.id, nextStatus);
+      setExams((previousExams) => previousExams.map((item) => (
+        item.id === updatedExam.id ? updatedExam : item
+      )));
+      setActiveExam((active) => (active?.id === updatedExam.id ? updatedExam : active));
+      setRefreshKey((key) => key + 1);
+      showToast(nextStatus === 'locked'
+        ? `Đã khóa đề thi: ${exam.name}`
+        : `Đã mở khóa đề thi: ${exam.name}`);
+    } catch (error) {
+      showToast(extractApiErrorMessage(error, 'Không thể cập nhật trạng thái đề thi.'));
+    }
   };
 
   // Xóa đề thi
-  const handleDeleteExam = (id, name) => {
+  const handleDeleteExam = async (id, name) => {
     if (window.confirm(`Bạn có chắc muốn xóa đề thi "${name}"? Thao tác này không thể hoàn tác.`)) {
-      setExams((prev) => prev.filter((e) => e.id !== id));
-      showToast(`Đã xóa đề thi "${name}" thành công.`);
+      try {
+        await examService.deleteExam(id);
+        setActiveExam(null);
+        setScreen('list');
+        setCurrentPage(1);
+        setRefreshKey((key) => key + 1);
+        showToast(`Đã xóa đề thi "${name}" thành công.`);
+      } catch (error) {
+        showToast(extractApiErrorMessage(error, 'Không thể xóa đề thi.'));
+      }
     }
   };
 
-  // Mở modal tạo mới
+  // Bắt đầu luồng tạo đề thi nhiều bước
   const handleOpenCreateModal = () => {
     setEditingExam(null);
-    setFormData({
-      name: '',
-      code: `EXAM-${Math.floor(100 + Math.random() * 900)}`,
-      subject: 'Toán học',
-      questions: 50,
-      duration: 90,
-      startDate: '08:00 01/12/2026',
-      endDate: '17:00 10/12/2026',
-      status: 'active',
-    });
-    setIsModalOpen(true);
+    const draft = createInitialDraft();
+    if (subjects.length > 0 && !subjects.some((subject) => subject.name === draft.subject)) {
+      draft.subject = subjects[0].name;
+    }
+    setExamDraft(draft);
+    setCreationStep(1);
+    setScreen('create');
   };
 
-  // Mở modal chỉnh sửa
-  const handleOpenEditModal = (exam) => {
-    setEditingExam(exam);
-    setFormData({
-      name: exam.name,
-      code: exam.code,
-      subject: exam.subject,
-      questions: exam.questions,
-      duration: exam.duration,
-      startDate: exam.startDate,
-      endDate: exam.endDate,
-      status: exam.status,
-    });
-    setIsModalOpen(true);
+  // Mở đề thi trong trình tạo để chỉnh sửa
+  const handleOpenEditModal = async (exam) => {
+    try {
+      const fullExam = await examService.getExam(exam.id);
+      setEditingExam(fullExam);
+      setExamDraft(createInitialDraft(fullExam));
+      setCreationStep(1);
+      setScreen('create');
+    } catch (error) {
+      showToast(extractApiErrorMessage(error, 'Không thể tải thông tin đề thi.'));
+    }
   };
 
-  // Lưu Form Modal
-  const handleSaveModal = (e) => {
-    e.preventDefault();
-    if (!formData.name.trim() || !formData.code.trim()) {
-      alert('Vui lòng điền đầy đủ tên đề thi và mã đề.');
+  const handleSaveDraft = async () => {
+    if (!examDraft.name.trim()) {
+      setCreationStep(1);
+      showToast('Vui lòng nhập tên đề thi trước khi tạo.');
       return;
     }
 
-    if (editingExam) {
-      // Cập nhật
-      setExams((prev) =>
-        prev.map((item) =>
-          item.id === editingExam.id
-            ? {
-                ...item,
-                name: formData.name,
-                code: formData.code,
-                subject: formData.subject,
-                questions: Number(formData.questions),
-                duration: Number(formData.duration),
-                startDate: formData.startDate,
-                endDate: formData.endDate,
-                status: formData.status,
-                statusLabel:
-                  formData.status === 'locked'
-                    ? 'Bị khóa'
-                    : formData.status === 'upcoming'
-                    ? 'Sắp tới'
-                    : 'Đang diễn ra',
-              }
-            : item
-        )
-      );
-      showToast(`Đã cập nhật thông tin đề thi ${formData.code}.`);
-    } else {
-      // Thêm mới
-      const newExam = {
-        id: `EX-${String(exams.length + 1).padStart(3, '0')}`,
-        code: formData.code,
-        name: formData.name,
-        subject: formData.subject,
-        questions: Number(formData.questions),
-        duration: Number(formData.duration),
-        attempts: 0,
-        startDate: formData.startDate,
-        endDate: formData.endDate,
-        status: formData.status,
-        statusLabel:
-          formData.status === 'locked'
-            ? 'Bị khóa'
-            : formData.status === 'upcoming'
-            ? 'Sắp tới'
-            : 'Đang diễn ra',
-      };
+    const expectedQuestionCount = Number(examDraft.questionCount);
+    const questionItems = Array.isArray(examDraft.questionItems) ? examDraft.questionItems : [];
+    const hasIncompleteQuestions = questionItems.length !== expectedQuestionCount
+      || questionItems.some((question) => (
+        !question.stem?.trim()
+        || !Array.isArray(question.options)
+        || question.options.length !== 4
+        || question.options.some((option) => !option?.trim())
+        || !Number.isInteger(question.answerIndex)
+      ));
 
-      setExams([newExam, ...exams]);
-      showToast(`Đã tạo đề thi mới "${formData.name}" thành công.`);
+    if (hasIncompleteQuestions) {
+      setCreationStep(2);
+      showToast(`Vui lòng hoàn thiện đủ ${expectedQuestionCount} câu hỏi và các đáp án trước khi lưu.`);
+      return;
     }
 
-    setIsModalOpen(false);
+    const payload = {
+      ...examDraft,
+      questionCount: expectedQuestionCount,
+      duration: Number(examDraft.duration),
+      questionItems,
+    };
+
+    setIsSaving(true);
+    try {
+      const savedExam = editingExam
+        ? await examService.updateExam(editingExam.id, payload)
+        : await examService.createExam(payload);
+
+      setScreen('list');
+      setEditingExam(null);
+      setCurrentPage(1);
+      setRefreshKey((key) => key + 1);
+      showToast(editingExam
+        ? `Đã cập nhật đề thi ${savedExam.code}.`
+        : `Đã tạo đề thi "${savedExam.name}" thành công.`);
+    } catch (error) {
+      showToast(extractApiErrorMessage(error, 'Không thể lưu đề thi.'));
+    } finally {
+      setIsSaving(false);
+    }
   };
+
+  const handleOpenExamInfo = async (exam) => {
+    try {
+      const fullExam = await examService.getExam(exam.id);
+      setActiveExam(fullExam);
+      setScreen('info');
+    } catch (error) {
+      showToast(extractApiErrorMessage(error, 'Không thể tải thông tin đề thi.'));
+    }
+  };
+
+  if (screen === 'info' && activeExam) {
+    return (
+      <AdminExamInfo
+        exam={activeExam}
+        onBack={() => {
+          setScreen('list');
+          if (routeExamId) {
+            navigate('/admin/exams');
+          }
+        }}
+        onViewExam={() => setScreen('detail')}
+        onEditExam={() => handleOpenEditModal(activeExam)}
+        onDelete={() => handleDeleteExam(activeExam.id, activeExam.name)}
+      />
+    );
+  }
+
+  if (screen === 'detail' && activeExam) {
+    return (
+      <AdminExamDetail
+        exam={activeExam}
+        onBack={() => setScreen('info')}
+        onEditExam={() => handleOpenEditModal(activeExam)}
+        onDelete={() => handleDeleteExam(activeExam.id, activeExam.name)}
+      />
+    );
+  }
+
+  if (screen === 'create') {
+    const sharedProps = {
+      draft: examDraft,
+      subjects,
+      subjectsError,
+      isSubjectsLoading,
+      isSaving,
+      onChange: setExamDraft,
+      onStepChange: setCreationStep,
+      onCancel: () => {
+        setScreen('list');
+        setEditingExam(null);
+      },
+      isEditing: Boolean(editingExam),
+    };
+
+    if (creationStep === 1) {
+      return <AdminExamCreateBasic {...sharedProps} onNext={() => setCreationStep(2)} />;
+    }
+
+    if (creationStep === 2) {
+      return (
+        <AdminExamCreatePreview
+          {...sharedProps}
+          onPrevious={() => setCreationStep(1)}
+          onNext={() => setCreationStep(3)}
+        />
+      );
+    }
+
+    return (
+      <AdminExamCreateSettings
+        {...sharedProps}
+        onPrevious={() => setCreationStep(2)}
+        onSave={handleSaveDraft}
+      />
+    );
+  }
 
   const handleResetFilters = () => {
     setSearchTerm('');
     setStatusFilter('all');
     setSubjectFilter('all');
+    setCurrentPage(1);
     showToast('Đã đặt lại tất cả bộ lọc tìm kiếm.');
   };
 
@@ -350,7 +493,7 @@ export default function AdminExamManagement() {
             </div>
           </div>
           <div className="exams-kpi-card__bottom">
-            <span className="exams-kpi-card__number">{kpiData.total}</span>
+            <span className="exams-kpi-card__number">{Number(kpiData.total || 0).toLocaleString('vi-VN')}</span>
             <span className="exams-kpi-card__unit">đề thi</span>
           </div>
         </div>
@@ -366,7 +509,7 @@ export default function AdminExamManagement() {
             </div>
           </div>
           <div className="exams-kpi-card__bottom">
-            <span className="exams-kpi-card__number">{kpiData.attempts}</span>
+            <span className="exams-kpi-card__number">{Number(kpiData.attempts || 0).toLocaleString('vi-VN')}</span>
             <span className="exams-kpi-card__unit">lượt</span>
           </div>
         </div>
@@ -422,14 +565,17 @@ export default function AdminExamManagement() {
               className="exams-toolbar__search-input"
               placeholder="Tìm kiếm theo tên đề thi, mã đề, môn học..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
             />
           </div>
 
           <button
             type="button"
             className="btn-search-submit"
-            onClick={() => showToast(`Tìm kiếm: ${filteredExams.length} đề thi phù hợp`)}
+            onClick={() => setCurrentPage(1)}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <circle cx="11" cy="11" r="8" />
@@ -445,7 +591,10 @@ export default function AdminExamManagement() {
           <select
             className="exams-select-box"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setCurrentPage(1);
+            }}
           >
             <option value="all">Tất cả trạng thái</option>
             <option value="active">Đang diễn ra</option>
@@ -457,15 +606,15 @@ export default function AdminExamManagement() {
           <select
             className="exams-select-box"
             value={subjectFilter}
-            onChange={(e) => setSubjectFilter(e.target.value)}
+            onChange={(e) => {
+              setSubjectFilter(e.target.value);
+              setCurrentPage(1);
+            }}
           >
             <option value="all">Tất cả môn học</option>
-            <option value="Toán học">Toán học</option>
-            <option value="ĐGNL Tổng hợp">ĐGNL Tổng hợp</option>
-            <option value="Ngoại ngữ">Ngoại ngữ</option>
-            <option value="Công nghệ thông tin">Công nghệ thông tin</option>
-            <option value="Toán cao cấp">Toán cao cấp</option>
-            <option value="Lý luận chính trị">Lý luận chính trị</option>
+            {subjects.map((subject) => (
+              <option key={subject.id} value={subject.name}>{subject.name}</option>
+            ))}
           </select>
 
           {/* Nút đặt lại */}
@@ -480,6 +629,7 @@ export default function AdminExamManagement() {
             </svg>
             <span>Đặt lại</span>
           </button>
+          {subjectsError && <span role="alert">{subjectsError}</span>}
         </div>
       </div>
 
@@ -498,14 +648,26 @@ export default function AdminExamManagement() {
               </tr>
             </thead>
             <tbody>
-              {filteredExams.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan="6" style={{ textAlign: 'center', padding: '40px', color: '#64748B' }}>
+                    Đang tải danh sách đề thi...
+                  </td>
+                </tr>
+              ) : listError ? (
+                <tr>
+                  <td colSpan="6" role="alert" style={{ textAlign: 'center', padding: '40px', color: '#B91C1C' }}>
+                    {listError}
+                  </td>
+                </tr>
+              ) : exams.length === 0 ? (
                 <tr>
                   <td colSpan="6" style={{ textAlign: 'center', padding: '40px', color: '#64748B' }}>
                     Không tìm thấy đề thi nào khớp với điều kiện tìm kiếm.
                   </td>
                 </tr>
               ) : (
-                filteredExams.map((exam) => {
+                exams.map((exam) => {
                   const isLocked = exam.status === 'locked';
 
                   return (
@@ -516,12 +678,13 @@ export default function AdminExamManagement() {
                       {/* Tên đề thi */}
                       <td>
                         <div className="exam-title-cell">
-                          <span className="exam-title-text">{exam.name}</span>
-                          <div className="exam-meta-sub">
-                            <span className="exam-code-badge">{exam.code}</span>
-                            <span>•</span>
-                            <span>{exam.subject}</span>
-                          </div>
+                          <button
+                            type="button"
+                            className="exam-title-text exam-title-trigger"
+                            onClick={() => handleOpenExamInfo(exam)}
+                          >
+                            {exam.name}
+                          </button>
                         </div>
                       </td>
 
@@ -547,23 +710,34 @@ export default function AdminExamManagement() {
                       <td>
                         <div className="exam-attempts-cell">
                           <span className="exam-attempts-number">
-                            {exam.attempts.toLocaleString('vi-VN')}
+                            {Number(exam.attempts || 0).toLocaleString('vi-VN')}
                           </span>
-                          <span className="exam-attempts-unit">thí sinh</span>
+                          <span className="exam-attempts-unit"></span>
                         </div>
                       </td>
 
                       {/* Thời gian thi */}
                       <td>
                         <div className="exam-time-cell">
-                          <span className="exam-time-start">BĐ: {exam.startDate}</span>
-                          <span className="exam-time-end">KT: {exam.endDate}</span>
+                          <span className="exam-time-start">BĐ: {exam.startDate || '—'}</span>
+                          <span className="exam-time-end">KT: {exam.endDate || '—'}</span>
                         </div>
                       </td>
 
                       {/* Thao tác */}
                       <td className="right">
                         <div className="exam-actions-group">
+                          <button
+                            type="button"
+                            className="btn-exam-action view-btn"
+                            title="Xem thông tin đề thi"
+                            onClick={() => handleOpenExamInfo(exam)}
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          </button>
                           {/* Nút Khóa / Mở đề */}
                           <button
                             type="button"
@@ -625,7 +799,11 @@ export default function AdminExamManagement() {
         <div className="exams-pagination">
           <div className="exams-pagination__left">
             <span className="exams-pagination__info">
-              Hiển thị 1 - {filteredExams.length} trên tổng số {kpiData.total} đề thi
+              Hiển thị {pagination.total === 0 ? 0 : (pagination.current_page - 1) * pagination.per_page + 1}
+              {' - '}
+              {Math.min(pagination.current_page * pagination.per_page, pagination.total)}
+              {' trên tổng số '}
+              {pagination.total.toLocaleString('vi-VN')} đề thi
             </span>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -633,7 +811,10 @@ export default function AdminExamManagement() {
               <select
                 className="exams-pagination__select"
                 value={perPage}
-                onChange={(e) => setPerPage(e.target.value)}
+                onChange={(e) => {
+                  setPerPage(e.target.value);
+                  setCurrentPage(1);
+                }}
               >
                 <option value="10">10 / trang</option>
                 <option value="20">20 / trang</option>
@@ -646,7 +827,7 @@ export default function AdminExamManagement() {
             <button
               type="button"
               className="exams-page-nav-btn"
-              disabled={currentPage === 1}
+              disabled={currentPage === 1 || isLoading}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -655,39 +836,53 @@ export default function AdminExamManagement() {
               <span>Trước</span>
             </button>
 
-            <button
-              type="button"
-              className={`exams-page-btn ${currentPage === 1 ? 'active' : ''}`}
-              onClick={() => setCurrentPage(1)}
-            >
-              1
-            </button>
-            <button
-              type="button"
-              className={`exams-page-btn ${currentPage === 2 ? 'active' : ''}`}
-              onClick={() => setCurrentPage(2)}
-            >
-              2
-            </button>
-            <button
-              type="button"
-              className={`exams-page-btn ${currentPage === 3 ? 'active' : ''}`}
-              onClick={() => setCurrentPage(3)}
-            >
-              3
-            </button>
-            <span style={{ padding: '0 4px', color: '#64748B' }}>...</span>
-            <button
-              type="button"
-              className="exams-page-btn"
-              onClick={() => setCurrentPage(142)}
-            >
-              142
-            </button>
+            {pagination.current_page > 2 && (
+              <>
+                <button type="button" className="exams-page-btn" onClick={() => setCurrentPage(1)}>1</button>
+                {pagination.current_page > 3 && <span style={{ padding: '0 4px', color: '#64748B' }}>...</span>}
+              </>
+            )}
+            {Array.from({
+              length: Math.min(3, pagination.last_page),
+            }, (_, index) => {
+              const firstPage = Math.max(1, Math.min(
+                pagination.current_page - 1,
+                pagination.last_page - 2,
+              ));
+              const page = firstPage + index;
+
+              return (
+                <button
+                  type="button"
+                  key={page}
+                  className={`exams-page-btn ${currentPage === page ? 'active' : ''}`}
+                  disabled={isLoading}
+                  onClick={() => setCurrentPage(page)}
+                >
+                  {page}
+                </button>
+              );
+            })}
+            {pagination.current_page < pagination.last_page - 1 && (
+              <>
+                {pagination.current_page < pagination.last_page - 2 && (
+                  <span style={{ padding: '0 4px', color: '#64748B' }}>...</span>
+                )}
+                <button
+                  type="button"
+                  className="exams-page-btn"
+                  disabled={isLoading}
+                  onClick={() => setCurrentPage(pagination.last_page)}
+                >
+                  {pagination.last_page}
+                </button>
+              </>
+            )}
 
             <button
               type="button"
               className="exams-page-nav-btn"
+              disabled={currentPage >= pagination.last_page || isLoading}
               onClick={() => setCurrentPage((p) => p + 1)}
             >
               <span>Sau</span>
@@ -699,169 +894,7 @@ export default function AdminExamManagement() {
         </div>
       </div>
 
-      {/* Modal Thêm mới / Chỉnh sửa đề thi */}
-      {isModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">
-                {editingExam ? 'Chỉnh sửa đề thi' : 'Tạo đề thi mới'}
-              </h3>
-              <button
-                type="button"
-                className="modal-close-btn"
-                onClick={() => setIsModalOpen(false)}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="18" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
 
-            <form onSubmit={handleSaveModal}>
-              <div className="modal-body">
-                <div className="form-group">
-                  <label className="form-label">Tên kỳ thi / Đề thi *</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="Ví dụ: Thi kết thúc học phần Giải tích 1"
-                    required
-                    value={formData.name}
-                    onChange={(e) =>
-                      setFormData({ ...formData, name: e.target.value })
-                    }
-                  />
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Mã đề / Mã kỳ thi *</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="MATH-2026"
-                      required
-                      value={formData.code}
-                      onChange={(e) =>
-                        setFormData({ ...formData, code: e.target.value })
-                      }
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Môn học *</label>
-                    <select
-                      className="form-input"
-                      value={formData.subject}
-                      onChange={(e) =>
-                        setFormData({ ...formData, subject: e.target.value })
-                      }
-                    >
-                      <option value="Toán học">Toán học</option>
-                      <option value="ĐGNL Tổng hợp">ĐGNL Tổng hợp</option>
-                      <option value="Ngoại ngữ">Ngoại ngữ</option>
-                      <option value="Công nghệ thông tin">Công nghệ thông tin</option>
-                      <option value="Toán cao cấp">Toán cao cấp</option>
-                      <option value="Lý luận chính trị">Lý luận chính trị</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Số câu hỏi</label>
-                    <input
-                      type="number"
-                      className="form-input"
-                      min="5"
-                      max="200"
-                      value={formData.questions}
-                      onChange={(e) =>
-                        setFormData({ ...formData, questions: e.target.value })
-                      }
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Thời lượng thi (Phút)</label>
-                    <input
-                      type="number"
-                      className="form-input"
-                      min="15"
-                      max="300"
-                      value={formData.duration}
-                      onChange={(e) =>
-                        setFormData({ ...formData, duration: e.target.value })
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Thời gian bắt đầu</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="08:00 15/10/2026"
-                      value={formData.startDate}
-                      onChange={(e) =>
-                        setFormData({ ...formData, startDate: e.target.value })
-                      }
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Thời gian kết thúc</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="17:00 25/10/2026"
-                      value={formData.endDate}
-                      onChange={(e) =>
-                        setFormData({ ...formData, endDate: e.target.value })
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Trạng thái kỳ thi</label>
-                  <select
-                    className="form-input"
-                    value={formData.status}
-                    onChange={(e) =>
-                      setFormData({ ...formData, status: e.target.value })
-                    }
-                  >
-                    <option value="active">Đang diễn ra</option>
-                    <option value="upcoming">Sắp tới</option>
-                    <option value="locked">Bị khóa / Tạm dừng</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="btn-export-excel"
-                  onClick={() => setIsModalOpen(false)}
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="submit"
-                  className="btn-create-exam"
-                >
-                  {editingExam ? 'Lưu thay đổi' : 'Tạo đề thi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

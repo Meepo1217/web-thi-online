@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Notification;
 use App\Models\NotificationBroadcast;
 use App\Models\User;
 use App\Repositories\Contracts\NotificationRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -24,6 +26,13 @@ class NotificationService extends BaseService
     private const TARGET_ROLES = [
         'Thí sinh' => ['student', 'Thí sinh', 'Sinh viên'],
         'Giảng viên' => ['teacher', 'Giảng viên'],
+    ];
+
+    private const ROLE_ALIASES = [
+        'admin' => ['admin', 'super-admin', 'Quản trị viên'],
+        'super-admin' => ['super-admin', 'admin', 'Quản trị viên'],
+        'teacher' => ['teacher', 'Giảng viên'],
+        'student' => ['student', 'Thí sinh', 'Sinh viên'],
     ];
 
     public function __construct(
@@ -135,6 +144,93 @@ class NotificationService extends BaseService
     public function deleteNotification(int|string $id): bool
     {
         return $this->notificationRepository->bulkDelete([$id]) > 0;
+    }
+
+    /**
+     * Get recent notifications and unread count for the header bell.
+     *
+     * @return array{notifications: Collection<int, Notification>, unread_count: int}
+     */
+    public function getHeaderNotifications(?int $userId, ?string $email, ?string $role, int $limit = 10): array
+    {
+        $resolvedUserId = $this->resolveRecipientUserId($userId, $email, $role);
+        if ($resolvedUserId === null) {
+            return [
+                'notifications' => new Collection,
+                'unread_count' => 0,
+            ];
+        }
+
+        return [
+            'notifications' => $this->notificationRepository->getForRecipient($resolvedUserId, $limit),
+            'unread_count' => $this->notificationRepository->countUnreadForRecipient($resolvedUserId),
+        ];
+    }
+
+    /**
+     * Mark a single notification as read and return updated unread count.
+     *
+     * @return array{notification: Notification, unread_count: int}
+     */
+    public function markRecipientNotificationAsRead(int $notificationId, ?int $userId, ?string $email, ?string $role): array
+    {
+        $resolvedUserId = $this->resolveRecipientUserId($userId, $email, $role);
+        $notification = $this->notificationRepository->markAsReadForRecipient($notificationId, $resolvedUserId);
+
+        return [
+            'notification' => $notification,
+            'unread_count' => $this->notificationRepository->countUnreadForRecipient((int) $notification->user_id),
+        ];
+    }
+
+    /**
+     * Mark all unread notifications for the resolved user as read.
+     *
+     * @return array{affected: int, unread_count: int}
+     */
+    public function markAllRecipientNotificationsAsRead(?int $userId, ?string $email, ?string $role): array
+    {
+        $resolvedUserId = $this->resolveRecipientUserId($userId, $email, $role);
+        if ($resolvedUserId === null) {
+            return [
+                'affected' => 0,
+                'unread_count' => 0,
+            ];
+        }
+
+        return [
+            'affected' => $this->notificationRepository->markAllAsReadForRecipient($resolvedUserId),
+            'unread_count' => 0,
+        ];
+    }
+
+    private function resolveRecipientUserId(?int $userId, ?string $email, ?string $role): ?int
+    {
+        if ($userId !== null) {
+            return $userId;
+        }
+
+        if (is_string($email) && trim($email) !== '') {
+            $byEmail = User::query()->where('email', trim($email))->value('id');
+            if ($byEmail !== null) {
+                return (int) $byEmail;
+            }
+        }
+
+        if (is_string($role) && trim($role) !== '') {
+            $roles = self::ROLE_ALIASES[trim($role)] ?? [trim($role)];
+            $byRole = User::query()
+                ->whereIn('role', $roles)
+                ->where('status', 'active')
+                ->orderBy('id')
+                ->value('id');
+
+            if ($byRole !== null) {
+                return (int) $byRole;
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -2,8 +2,10 @@
 
 namespace App\Repositories\Contracts;
 
+use App\Models\Notification;
 use App\Models\NotificationBroadcast;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 
 interface NotificationRepositoryInterface extends BaseRepositoryInterface
 {
@@ -61,4 +63,26 @@ interface NotificationRepositoryInterface extends BaseRepositoryInterface
      * @param  array<int, int|string>  $ids
      */
     public function bulkDelete(array $ids): int;
+
+    /**
+     * Get recent notifications for a specific recipient user.
+     *
+     * @return Collection<int, Notification>
+     */
+    public function getForRecipient(int $userId, int $limit = 10): Collection;
+
+    /**
+     * Count unread notifications for a specific recipient user.
+     */
+    public function countUnreadForRecipient(int $userId): int;
+
+    /**
+     * Mark a single recipient notification as read.
+     */
+    public function markAsReadForRecipient(int $notificationId, ?int $userId = null): Notification;
+
+    /**
+     * Mark all unread notifications as read for a recipient user.
+     */
+    public function markAllAsReadForRecipient(int $userId): int;
 }

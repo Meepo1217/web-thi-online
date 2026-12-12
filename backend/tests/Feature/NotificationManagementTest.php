@@ -310,6 +310,36 @@ class NotificationManagementTest extends TestCase
             ->assertJsonPath('kpi.total', 0);
     }
 
+    public function test_header_bell_lists_notifications_counts_unread_and_marks_as_read(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $otherUser = User::factory()->create(['role' => 'student', 'status' => 'active']);
+
+        $this->createBroadcastForUser($admin, ['title' => 'Thông báo 1', 'is_read' => false, 'created_at' => 1700000100]);
+        $this->createBroadcastForUser($admin, ['title' => 'Thông báo 2', 'is_read' => false, 'created_at' => 1700000200]);
+        $this->createBroadcastForUser($admin, ['title' => 'Thông báo đã đọc', 'is_read' => true, 'created_at' => 1700000050]);
+        $this->createBroadcastForUser($otherUser, ['title' => 'Thông báo của sinh viên', 'is_read' => false, 'created_at' => 1700000300]);
+
+        $indexResponse = $this->getJson("/api/notifications?user_id={$admin->id}&limit=10");
+        $indexResponse->assertOk()
+            ->assertJsonPath('status', 'success')
+            ->assertJsonCount(3, 'data')
+            ->assertJsonPath('unread_count', 2)
+            ->assertJsonPath('data.0.title', 'Thông báo 2');
+
+        $firstUnreadId = $indexResponse->json('data.0.id');
+
+        $this->patchJson("/api/notifications/{$firstUnreadId}/read", ['user_id' => $admin->id])
+            ->assertOk()
+            ->assertJsonPath('data.is_read', true)
+            ->assertJsonPath('unread_count', 1);
+
+        $this->patchJson('/api/notifications/read-all', ['user_id' => $admin->id])
+            ->assertOk()
+            ->assertJsonPath('affected', 1)
+            ->assertJsonPath('unread_count', 0);
+    }
+
     /**
      * Create one broadcast and its recipient notification for a test.
      *

@@ -1,0 +1,434 @@
+.admin-exam-create {
+  display: flex;
+  width: 100%;
+  max-width: none;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 20px 94px;
+  color: #0b1c30;
+  font-family: 'Inter', sans-serif;
+}
+
+.exam-create-header {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -20px;
+  padding: 10px 20px;
+  border-bottom: 1px solid #e5eeff;
+  background: #fff;
+}
+
+.exam-create-back-button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: #eff4ff;
+  color: #0b1c30;
+  cursor: pointer;
+}
+
+.exam-create-header h1 {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.exam-create-steps {
+  display: flex;
+  min-height: 42px;
+  align-items: stretch;
+  gap: 18px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  border-bottom: 1px solid #e5eeff;
+  background: #fff;
+}
+
+.exam-create-step {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 3px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #64748b;
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.exam-create-step.is-active {
+  border-bottom-color: #0051d5;
+  color: #0051d5;
+}
+
+.exam-create-step:not(.is-current) {
+  cursor: pointer;
+}
+
+.exam-create-step-icon {
+  font-size: 16px;
+}
+
+.exam-create-step b {
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: #dbeafe;
+  color: #0051d5;
+  font-size: 11px;
+}
+
+.exam-create-basic-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.48fr);
+  align-items: start;
+  gap: 18px;
+  padding: 18px 0 24px;
+}
+
+.exam-create-basic-card,
+.exam-create-access-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid #e5eeff;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+}
+
+.exam-create-card-heading,
+.exam-create-access-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e5eeff;
+}
+
+.exam-create-card-heading h2,
+.exam-create-access-heading h2 {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.exam-create-card-heading > span {
+  color: #64748b;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.exam-create-access-heading > span {
+  color: #0051d5;
+  font-size: 18px;
+}
+
+.exam-create-field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.exam-create-field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 6px;
+  color: #0b1c30;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.exam-create-field > span {
+  font-size: 13px;
+  letter-spacing: 0.1px;
+}
+
+.exam-create-field b {
+  color: #dc2626;
+}
+
+.exam-create-field input,
+.exam-create-field select,
+.exam-create-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  outline: 0;
+  background: #eff4ff;
+  color: #0b1c30;
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.exam-create-field textarea {
+  min-height: 128px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.exam-create-field input:focus,
+.exam-create-field select:focus,
+.exam-create-field textarea:focus {
+  border-color: #93b4ff;
+  box-shadow: 0 0 0 2px rgb(49 107 243 / 12%);
+}
+
+.exam-create-field-full {
+  grid-column: 1 / -1;
+}
+
+.exam-create-duration-input {
+  position: relative;
+}
+
+.exam-create-duration-input input {
+  padding-right: 42px;
+}
+
+.exam-create-duration-input > span {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  color: #64748b;
+  font-size: 12px;
+  transform: translateY(-50%);
+}
+
+.exam-create-access-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 13px;
+  border-radius: 7px;
+  background: #dbe1ff;
+  color: #1d4ed8;
+}
+
+.exam-create-access-note > span {
+  font-size: 16px;
+}
+
+.exam-create-access-note p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.exam-create-access-card > .exam-create-field small {
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.exam-create-password-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 7px;
+  background: #eff4ff;
+}
+
+.exam-create-password-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #0b1c30;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.exam-create-password-toggle input {
+  width: 14px;
+  height: 14px;
+  accent-color: #0051d5;
+}
+
+.exam-create-password-input {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px;
+  border-radius: 5px;
+  background: #fff;
+  color: #64748b;
+}
+
+.exam-create-password-input input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #334155;
+  font: inherit;
+  font-size: 13px;
+}
+
+.exam-create-security-options {
+  display: grid;
+  gap: 11px;
+}
+
+.exam-create-security-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.exam-create-security-toggle > span {
+  display: grid;
+  gap: 3px;
+}
+
+.exam-create-security-toggle strong {
+  color: #0b1c30;
+  font-size: 13px;
+}
+
+.exam-create-security-toggle small {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.exam-create-security-toggle input {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex: 0 0 34px;
+  appearance: none;
+  border: 0;
+  border-radius: 99px;
+  background: #cbd5e1;
+  cursor: pointer;
+}
+
+.exam-create-security-toggle input::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  content: '';
+  transition: transform 0.15s ease;
+}
+
+.exam-create-security-toggle input:checked {
+  background: #0051d5;
+}
+
+.exam-create-security-toggle input:checked::after {
+  transform: translateX(14px);
+}
+
+.exam-create-sticky-footer {
+  position: sticky;
+  z-index: 3;
+  bottom: 0;
+  display: flex;
+  min-height: 60px;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 -20px -94px;
+  padding: 10px 20px;
+  border-top: 1px solid #e2e8f0;
+  background: rgb(255 255 255 / 96%);
+  box-shadow: 0 -3px 10px rgb(0 0 0 / 4%);
+  backdrop-filter: blur(10px);
+}
+
+.exam-create-footer-cancel,
+.exam-create-footer-secondary,
+.exam-create-footer-primary {
+  min-height: 36px;
+  padding: 0 15px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #475569;
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.exam-create-footer-primary {
+  border-color: #0051d5;
+  background: #0051d5;
+  color: #fff;
+}
+
+@media (max-width: 900px) {
+  .exam-create-basic-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .exam-create-access-card {
+    grid-column: 1;
+  }
+}
+
+@media (max-width: 620px) {
+  .admin-exam-create {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .exam-create-header,
+  .exam-create-steps {
+    margin-right: -12px;
+    margin-left: -12px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .exam-create-steps {
+    gap: 8px;
+  }
+
+  .exam-create-step {
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .exam-create-field-row {
+    grid-template-columns: 1fr;
+  }
+
+  .exam-create-basic-card,
+  .exam-create-access-card {
+    padding: 15px;
+  }
+
+  .exam-create-sticky-footer {
+    margin-right: -12px;
+    margin-left: -12px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+}

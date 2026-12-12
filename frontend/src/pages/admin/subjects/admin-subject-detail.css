@@ -278,6 +278,10 @@
 }
 
 .subject-chapter-card__title {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
   font-family: 'Plus Jakarta Sans', sans-serif;
   font-style: normal;
   font-weight: 600;
@@ -286,6 +290,7 @@
   color: #0B1C30;
   margin: 0;
   cursor: pointer;
+  text-align: left;
   transition: color 0.15s ease;
 }
 

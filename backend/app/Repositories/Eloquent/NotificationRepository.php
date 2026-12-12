@@ -7,6 +7,7 @@ use App\Models\NotificationBroadcast;
 use App\Repositories\Contracts\NotificationRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class NotificationRepository extends BaseRepository implements NotificationRepositoryInterface
 {
@@ -194,5 +195,61 @@ class NotificationRepository extends BaseRepository implements NotificationRepos
     public function bulkDelete(array $ids): int
     {
         return NotificationBroadcast::query()->whereIn('id', $ids)->delete();
+    }
+
+    /**
+     * @return Collection<int, Notification>
+     */
+    public function getForRecipient(int $userId, int $limit = 10): Collection
+    {
+        return $this->model->newQuery()
+            ->select([
+                'id',
+                'user_id',
+                'broadcast_id',
+                'type',
+                'title',
+                'content',
+                'is_read',
+                'created_at',
+            ])
+            ->where('user_id', $userId)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(max(1, min($limit, 50)))
+            ->get();
+    }
+
+    public function countUnreadForRecipient(int $userId): int
+    {
+        return $this->model->newQuery()
+            ->where('user_id', $userId)
+            ->where('is_read', false)
+            ->count();
+    }
+
+    public function markAsReadForRecipient(int $notificationId, ?int $userId = null): Notification
+    {
+        $query = $this->model->newQuery();
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+
+        /** @var Notification $notification */
+        $notification = $query->findOrFail($notificationId);
+        if (! $notification->is_read) {
+            $notification->is_read = true;
+            $notification->save();
+        }
+
+        return $notification;
+    }
+
+    public function markAllAsReadForRecipient(int $userId): int
+    {
+        return $this->model->newQuery()
+            ->where('user_id', $userId)
+            ->where('is_read', false)
+            ->update(['is_read' => true]);
     }
 }

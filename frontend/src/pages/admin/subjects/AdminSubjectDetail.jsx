@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import AdminSubjectEditModal from '../../../components/admin/AdminSubjectEditModal';
 import { extractApiErrorMessage } from '../../../services/apiClient';
+import { chapterService } from '../../../services/chapterService';
 import { subjectService } from '../../../services/subjectService';
 import './admin-subject-detail.css';
 
@@ -22,7 +23,6 @@ export default function AdminSubjectDetail() {
   const [editingChapter, setEditingChapter] = useState(null);
   const [chapterFormData, setChapterFormData] = useState({
     title: '',
-    questions: 15,
   });
 
   // State Modal Xóa
@@ -30,10 +30,13 @@ export default function AdminSubjectDetail() {
 
   useEffect(() => {
     let isMounted = true;
-    subjectService.getSubject(subjectId)
-      .then((loadedSubject) => {
+    Promise.all([
+      subjectService.getSubject(subjectId),
+      chapterService.getChapters(subjectId),
+    ])
+      .then(([loadedSubject, chapters]) => {
         if (isMounted) {
-          setSubject({ ...loadedSubject, chapters: [] });
+          setSubject({ ...loadedSubject, chapters });
           setSubjectError('');
         }
       })
@@ -70,7 +73,6 @@ export default function AdminSubjectDetail() {
     setEditingChapter(null);
     setChapterFormData({
       title: `Chương ${subject.chapters.length + 1}: `,
-      questions: 15,
     });
     setIsChapterModalOpen(true);
   };
@@ -80,43 +82,38 @@ export default function AdminSubjectDetail() {
     setEditingChapter(ch);
     setChapterFormData({
       title: ch.title,
-      questions: ch.questions,
     });
     setIsChapterModalOpen(true);
   };
 
   // Lưu chương
-  const handleSaveChapter = (e) => {
+  const handleSaveChapter = async (e) => {
     e.preventDefault();
     if (!chapterFormData.title.trim()) {
       showToast('Vui lòng nhập tên chương!');
       return;
     }
 
-    if (editingChapter) {
-      setSubject((prev) => ({
-        ...prev,
-        chapters: prev.chapters.map((item) =>
-          item.id === editingChapter.id
-            ? { ...item, title: chapterFormData.title, questions: Number(chapterFormData.questions) }
-            : item
-        ),
-      }));
-      showToast(`Đã cập nhật "${chapterFormData.title}"!`);
-    } else {
-      const newCh = {
-        id: `CH-${Date.now()}`,
-        title: chapterFormData.title,
-        questions: Number(chapterFormData.questions) || 0,
-      };
-      setSubject((prev) => ({
-        ...prev,
-        chapters: [...prev.chapters, newCh],
-      }));
-      showToast(`Đã thêm mới "${chapterFormData.title}"!`);
-    }
+    try {
+      const savedChapter = editingChapter
+        ? await chapterService.updateChapter(subject.id, editingChapter.id, {
+            title: chapterFormData.title.trim(),
+          })
+        : await chapterService.createChapter(subject.id, {
+            title: chapterFormData.title.trim(),
+          });
 
-    setIsChapterModalOpen(false);
+      setSubject((prev) => ({
+        ...prev,
+        chapters: editingChapter
+          ? prev.chapters.map((chapter) => chapter.id === savedChapter.id ? savedChapter : chapter)
+          : [...prev.chapters, savedChapter],
+      }));
+      showToast(`${editingChapter ? 'Đã cập nhật' : 'Đã thêm mới'} "${savedChapter.title}"!`);
+      setIsChapterModalOpen(false);
+    } catch (error) {
+      showToast(extractApiErrorMessage(error, 'Không thể lưu chương.'));
+    }
   };
 
   // Xác nhận xóa
@@ -124,12 +121,21 @@ export default function AdminSubjectDetail() {
     if (!deleteTarget) return;
 
     if (deleteTarget.type === 'chapter') {
-      setSubject((prev) => ({
-        ...prev,
-        chapters: prev.chapters.filter((ch) => ch.id !== deleteTarget.data.id),
-      }));
-      showToast(`Đã xóa "${deleteTarget.data.title}" thành công.`);
-      setDeleteTarget(null);
+      setIsDeleting(true);
+      try {
+        await chapterService.deleteChapter(subject.id, deleteTarget.data.id);
+        setSubject((prev) => ({
+          ...prev,
+          chapters: prev.chapters.filter((chapter) => chapter.id !== deleteTarget.data.id),
+        }));
+        showToast(`Đã xóa "${deleteTarget.data.title}" cùng các câu hỏi liên quan.`);
+        setDeleteTarget(null);
+      } catch (error) {
+        showToast(extractApiErrorMessage(error, 'Không thể xóa chương.'));
+        setDeleteTarget(null);
+      } finally {
+        setIsDeleting(false);
+      }
     } else if (deleteTarget.type === 'subject') {
       setIsDeleting(true);
       try {
@@ -253,13 +259,14 @@ export default function AdminSubjectDetail() {
 
               {/* Tên chương & Số câu hỏi */}
               <div className="subject-chapter-card__info">
-                <h3
+                <button
+                  type="button"
                   className="subject-chapter-card__title"
                   title="Nhấn để xem ngân hàng câu hỏi của chương"
-                  onClick={() => showToast(`Mở danh sách câu hỏi: ${ch.title}`)}
+                  onClick={() => navigate(`/admin/subjects/${subject.id}/chapters/${ch.id}/questions`)}
                 >
                   {ch.title}
-                </h3>
+                </button>
                 <div className="subject-chapter-card__meta">
                   <span className="subject-chapter-card__question-icon">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -269,7 +276,7 @@ export default function AdminSubjectDetail() {
                     </svg>
                   </span>
                   <span className="subject-chapter-card__question-count">
-                    {ch.questions} câu hỏi
+                    {ch.question_count || 0} câu hỏi
                   </span>
                 </div>
               </div>
@@ -388,27 +395,6 @@ export default function AdminSubjectDetail() {
                 />
               </div>
 
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
-                  Số lượng câu hỏi dự kiến
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={chapterFormData.questions}
-                  onChange={(e) => setChapterFormData({ ...chapterFormData, questions: e.target.value })}
-                  style={{
-                    width: '100%',
-                    height: '40px',
-                    borderRadius: '8px',
-                    border: '1px solid #CBD5E1',
-                    padding: '0 12px',
-                    fontSize: '14px',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
-
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
                 <button
                   type="button"
@@ -475,7 +461,7 @@ export default function AdminSubjectDetail() {
             <p style={{ margin: '0 0 20px', fontSize: '14px', color: '#475569', lineHeight: 1.5 }}>
               {deleteTarget.type === 'subject'
                 ? `Bạn có chắc chắn muốn xóa môn học "${deleteTarget.data.name}" (${deleteTarget.data.code})? Hành động này không thể hoàn tác.`
-                : `Bạn có chắc chắn muốn xóa "${deleteTarget.data.title}"? Các câu hỏi thuộc chương này sẽ không còn liên kết.`}
+                : `Bạn có chắc chắn muốn xóa "${deleteTarget.data.title}" cùng toàn bộ câu hỏi trong chương?`}
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
@@ -509,7 +495,7 @@ export default function AdminSubjectDetail() {
                   fontSize: '13px',
                 }}
               >
-                Xác nhận                 {isDeleting ? 'Đang xóa...' : 'Xóa'}
+                {isDeleting ? 'Đang xóa...' : 'Xác nhận'}
               </button>
             </div>
           </div>

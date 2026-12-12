@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
+import NotificationBell from '../shared/NotificationBell';
 import {
   IconSearch,
   IconPlus,
@@ -68,18 +69,16 @@ export default function TeacherHeader({
           <span className="teacher-header__primary-btn-text">Tạo đề thi</span>
         </button>
 
-        {/* Nút chuông thông báo: icon #45464D, chấm đỏ #BA1A1A (8x8) góc trên bên phải */}
-        <button
-          type="button"
-          className="teacher-header__icon-btn teacher-header__icon-btn--bell"
-          aria-label="Thông báo"
-          title="Thông báo"
-        >
-          <span className="teacher-header__bell-icon">
-            <IconBell width={15} height={18} color="#45464D" />
-          </span>
-          <span className="teacher-header__badge-dot" />
-        </button>
+        {/* Nút chuông thông báo */}
+        <NotificationBell
+          buttonClassName="teacher-header__icon-btn teacher-header__icon-btn--bell"
+          ariaLabel="Thông báo"
+          renderIcon={() => (
+            <span className="teacher-header__bell-icon">
+              <IconBell width={15} height={18} color="#45464D" />
+            </span>
+          )}
+        />
 
         {/* Nút icon thứ hai: icon #45464D (18.33x18.33px) dẫn tới Lịch giảng & Ca thi */}
         <button

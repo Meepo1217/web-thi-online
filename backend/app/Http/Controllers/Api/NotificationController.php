@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreNotificationRequest;
 use App\Http\Requests\UpdateNotificationRequest;
 use App\Http\Resources\NotificationResource;
+use App\Http\Resources\UserNotificationResource;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -147,6 +148,83 @@ class NotificationController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Đã xóa thông báo thành công.',
+        ]);
+    }
+
+    /**
+     * Get recent notifications and unread count for the header bell.
+     */
+    public function userIndex(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => ['sometimes', 'integer', 'exists:users,id'],
+            'email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            'role' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'limit' => ['sometimes', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        $result = $this->notificationService->getHeaderNotifications(
+            $request->user()?->id ?? (isset($validated['user_id']) ? (int) $validated['user_id'] : null),
+            $validated['email'] ?? null,
+            $validated['role'] ?? null,
+            (int) ($validated['limit'] ?? 10)
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'data' => UserNotificationResource::collection($result['notifications']),
+            'unread_count' => $result['unread_count'],
+        ]);
+    }
+
+    /**
+     * Mark a single notification as read.
+     */
+    public function markAsRead(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => ['sometimes', 'integer', 'exists:users,id'],
+            'email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            'role' => ['sometimes', 'nullable', 'string', 'max:50'],
+        ]);
+
+        $result = $this->notificationService->markRecipientNotificationAsRead(
+            $id,
+            $request->user()?->id ?? (isset($validated['user_id']) ? (int) $validated['user_id'] : null),
+            $validated['email'] ?? null,
+            $validated['role'] ?? null
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Đã đánh dấu thông báo là đã đọc.',
+            'data' => new UserNotificationResource($result['notification']),
+            'unread_count' => $result['unread_count'],
+        ]);
+    }
+
+    /**
+     * Mark all notifications for the current recipient as read.
+     */
+    public function markAllAsRead(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => ['sometimes', 'integer', 'exists:users,id'],
+            'email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            'role' => ['sometimes', 'nullable', 'string', 'max:50'],
+        ]);
+
+        $result = $this->notificationService->markAllRecipientNotificationsAsRead(
+            $request->user()?->id ?? (isset($validated['user_id']) ? (int) $validated['user_id'] : null),
+            $validated['email'] ?? null,
+            $validated['role'] ?? null
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Đã đánh dấu tất cả thông báo là đã đọc.',
+            'affected' => $result['affected'],
+            'unread_count' => $result['unread_count'],
         ]);
     }
 }
