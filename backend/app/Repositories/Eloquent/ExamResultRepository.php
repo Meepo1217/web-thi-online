@@ -5,7 +5,11 @@ namespace App\Repositories\Eloquent;
 use App\Models\Exam;
 use App\Models\ExamResult;
 use App\Models\ExamSession;
+use App\Models\User;
 use App\Repositories\Contracts\ExamResultRepositoryInterface;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
@@ -171,6 +175,88 @@ class ExamResultRepository extends BaseRepository implements ExamResultRepositor
             ->where('exam_session_id', $examSessionId)
             ->where('user_id', $studentId)
             ->count();
+    }
+
+    /**
+     * Paginate completed exam attempts for the authenticated student with filters.
+     *
+     * @param  array{search?: string|null, mode?: string, score_range?: string, from_date?: string|null, per_page?: int}  $filters
+     * @return LengthAwarePaginator<int, ExamResult>
+     */
+    public function paginateHistoryForStudent(User $student, array $filters): LengthAwarePaginator
+    {
+        $query = $this->model->newQuery()
+            ->with([
+                'examSession:id,exam_id,title,room,session_type,duration,is_unlimited_time,allow_review_questions',
+                'exam' => function (BelongsTo $examQuery): void {
+                    $examQuery->select([
+                        'id',
+                        'subject_id',
+                        'code',
+                        'title',
+                        'duration',
+                        'total_questions',
+                        'pass_score',
+                    ])->with('subject:id,code,name');
+                },
+            ])
+            ->withCount([
+                'resultQuestions as result_questions_count',
+                'studentAnswers as correct_answers_count' => function (Builder $answerQuery): void {
+                    $answerQuery->where('is_correct', true);
+                },
+            ])
+            ->where('user_id', $student->id)
+            ->whereIn('status', ['submitted', 'auto_submitted']);
+
+        $search = isset($filters['search']) ? trim((string) $filters['search']) : '';
+        if ($search !== '') {
+            $query->where(function (Builder $searchQuery) use ($search): void {
+                $searchQuery->whereHas('examSession', function (Builder $sessionQuery) use ($search): void {
+                    $this->applyCaseInsensitiveLike($sessionQuery, 'title', $search, 'and');
+                    $this->applyCaseInsensitiveLike($sessionQuery, 'room', $search, 'or');
+                });
+
+                $searchQuery->orWhereHas('exam', function (Builder $examQuery) use ($search): void {
+                    $this->applyCaseInsensitiveLike($examQuery, 'title', $search, 'and');
+                    $this->applyCaseInsensitiveLike($examQuery, 'code', $search, 'or');
+
+                    $examQuery->orWhereHas('subject', function (Builder $subjectQuery) use ($search): void {
+                        $this->applyCaseInsensitiveLike($subjectQuery, 'name', $search, 'and');
+                        $this->applyCaseInsensitiveLike($subjectQuery, 'code', $search, 'or');
+                    });
+                });
+            });
+        }
+
+        $mode = $filters['mode'] ?? 'all';
+        if (in_array($mode, ['official', 'practice', 'survey'], true)) {
+            $query->whereHas('examSession', function (Builder $sessionQuery) use ($mode): void {
+                $sessionQuery->where('session_type', $mode);
+            });
+        }
+
+        $scoreRange = $filters['score_range'] ?? 'all';
+        match ($scoreRange) {
+            'high' => $query->where('score', '>=', 9.0),
+            'good' => $query->where('score', '>=', 8.0)->where('score', '<', 9.0),
+            'medium' => $query->where('score', '>=', 5.0)->where('score', '<', 8.0),
+            'fail' => $query->where('score', '<', 5.0),
+            default => null,
+        };
+
+        $fromDate = $filters['from_date'] ?? null;
+        if (is_string($fromDate) && $fromDate !== '') {
+            $startOfDay = CarbonImmutable::parse($fromDate)->startOfDay();
+            $query->where('submitted_at', '>=', $startOfDay);
+        }
+
+        $perPage = $filters['per_page'] ?? 10;
+
+        return $query
+            ->orderByDesc('submitted_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
     }
 
     /**

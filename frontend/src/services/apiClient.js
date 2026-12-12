@@ -251,5 +251,23 @@ export const studentExamApi = {
   },
 };
 
+export const studentResultApi = {
+  list: ({ search, mode, scoreRange, fromDate, page, perPage } = {}) => {
+    const params = new URLSearchParams();
+
+    if (search && search.trim() !== '') params.set('search', search.trim());
+    if (mode && mode !== 'all') params.set('mode', mode);
+    if (scoreRange && scoreRange !== 'all') params.set('score_range', scoreRange);
+    if (fromDate && fromDate.trim() !== '') params.set('from_date', fromDate.trim());
+    if (page) params.set('page', String(page));
+    if (perPage) params.set('per_page', String(perPage));
+
+    const queryString = params.toString();
+    return apiClient.get(`/student/results${queryString ? `?${queryString}` : ''}`);
+  },
+
+  show: (resultId) => apiClient.get(`/student/results/${resultId}`),
+};
+
 export default apiClient;
 

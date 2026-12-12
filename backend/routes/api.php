@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\StudentAuthController;
 use App\Http\Controllers\Api\StudentExamController;
 use App\Http\Controllers\Api\StudentProfileController;
 use App\Http\Controllers\Api\StudentQuestionController;
+use App\Http\Controllers\Api\StudentResultController;
 use Illuminate\Support\Facades\Route;
 
 // Đảm bảo không viết sai chính tả đường dẫn: /test-connection
@@ -49,6 +50,15 @@ Route::middleware(['auth:sanctum', 'student'])->group(function (): void {
             Route::post('/{exam}/start', [StudentExamController::class, 'start'])
                 ->whereNumber('exam')
                 ->name('start');
+        });
+
+    Route::prefix('student/results')
+        ->name('student.results.')
+        ->group(function (): void {
+            Route::get('/', [StudentResultController::class, 'index'])->name('index');
+            Route::get('/{result}', [StudentResultController::class, 'show'])
+                ->whereNumber('result')
+                ->name('show');
         });
 
     Route::post('/answers', [StudentQuestionController::class, 'saveAnswer'])

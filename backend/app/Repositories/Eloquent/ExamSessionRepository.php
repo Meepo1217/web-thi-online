@@ -8,10 +8,8 @@ use App\Repositories\Contracts\ExamSessionRepositoryInterface;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str;
 
 class ExamSessionRepository extends BaseRepository implements ExamSessionRepositoryInterface
 {
@@ -247,42 +245,5 @@ class ExamSessionRepository extends BaseRepository implements ExamSessionReposit
                 $endQuery->whereNull('end_time')
                     ->orWhere('end_time', '>=', $now);
             });
-    }
-
-    /**
-     * Apply a Unicode-aware case-insensitive substring check across PostgreSQL and SQLite.
-     *
-     * @param  Builder<Model>  $query
-     */
-    private function applyCaseInsensitiveLike(
-        Builder $query,
-        string $column,
-        string $term,
-        string $boolean = 'or',
-    ): void {
-        if ($query->getConnection()->getDriverName() === 'pgsql') {
-            $query->where($column, 'ILIKE', '%'.$term.'%', $boolean);
-
-            return;
-        }
-
-        $lower = Str::lower($term);
-        $variants = array_values(array_unique([
-            $term,
-            $lower,
-            Str::upper($term),
-            Str::title($lower),
-        ]));
-
-        $method = $boolean === 'and' ? 'where' : 'orWhere';
-        $query->{$method}(function (Builder $nestedQuery) use ($column, $variants): void {
-            foreach ($variants as $index => $variant) {
-                if ($index === 0) {
-                    $nestedQuery->where($column, 'like', '%'.$variant.'%');
-                } else {
-                    $nestedQuery->orWhere($column, 'like', '%'.$variant.'%');
-                }
-            }
-        });
     }
 }

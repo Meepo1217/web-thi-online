@@ -1,185 +1,170 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { studentResultApi } from '../../services/apiClient';
+import { formatDate, formatSpentDuration, mapSubmittedResultToView } from './examViewModel';
 import './exam-history.css';
 
+const SUBJECT_COLOR_CYCLE = ['yellow', 'blue', 'purple'];
+const MODE_COLOR_MAP = {
+  official: 'blue',
+  practice: 'green',
+  survey: 'purple',
+};
+
+function parseFilterDate(rawValue) {
+  const trimmed = String(rawValue || '').trim();
+  if (trimmed === '') return '';
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed) || /^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
+function buildPageNumbers(currentPage, lastPage) {
+  if (lastPage <= 5) {
+    return Array.from({ length: lastPage }, (_, i) => i + 1);
+  }
+  const start = Math.max(1, Math.min(currentPage - 2, lastPage - 4));
+  return Array.from({ length: 5 }, (_, i) => start + i);
+}
+
 /**
- * ExamHistoryPage - Màn hình Lịch sử & Kết quả thi của Học sinh / Sinh viên
- * Chuẩn Figma pixel-perfect theo thông số Auto Layout
+ * ExamHistoryPage - Màn hình Lịch sử & Kết quả thi của Sinh viên
  */
 export default function ExamHistoryPage({ onViewResult }) {
+  const { user } = useAuth();
+
   // Bộ lọc tìm kiếm
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedMode, setSelectedMode] = useState('all');
   const [selectedScore, setSelectedScore] = useState('all');
   const [dateFilter, setDateFilter] = useState('');
+  const [validDateFilter, setValidDateFilter] = useState('');
 
-  // Phân trang
+  // Dữ liệu & phân trang
+  const [results, setResults] = useState([]);
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const [jumpPageInput, setJumpPageInput] = useState('1');
+  const [pagination, setPagination] = useState({
+    current_page: 1,
+    last_page: 1,
+    per_page: 10,
+    total: 0,
+    from: 0,
+    to: 0,
+  });
 
-  // Danh sách kết quả thi mẫu chuẩn Figma
-  const mockExamHistory = [
-    {
-      id: 'EX-01',
-      title: 'Thi thử môn Tin học đại cương - Kỳ I',
-      roomCode: '#HUBT-2025',
-      examCode: '01',
-      subjectCode: 'TIN101',
-      subjectColor: 'yellow',
-      mode: 'Thi thử',
-      modeColor: 'green',
-      score: 4.5,
-      correctCount: '18/40',
-      duration: '38 phút',
-      status: 'Đã nộp bài',
-      date: '15/10/2026',
-      totalQuestions: 40,
-      passingScore: 5.0
-    },
-    {
-      id: 'EX-02',
-      title: 'Kiểm tra giữa kỳ Toán rời rạc & Giải tích',
-      roomCode: '#839-204',
-      examCode: 'MTH-102',
-      subjectCode: 'MTH102',
-      subjectColor: 'blue',
-      mode: 'Chính thức',
-      modeColor: 'blue',
-      score: 8.5,
-      correctCount: '34/40',
-      duration: '45 phút',
-      status: 'Đạt kết quả',
-      date: '18/10/2026',
-      totalQuestions: 40,
-      passingScore: 5.0
-    },
-    {
-      id: 'EX-03',
-      title: 'Khảo sát năng lực Tiếng Anh đầu khóa B1',
-      roomCode: '#712-901',
-      examCode: 'ENG-102',
-      subjectCode: 'ENG102',
-      subjectColor: 'purple',
-      mode: 'Khảo sát',
-      modeColor: 'purple',
-      score: 9.2,
-      correctCount: '46/50',
-      duration: '40 phút',
-      status: 'Đạt chuẩn',
-      date: '22/10/2026',
-      totalQuestions: 50,
-      passingScore: 6.0
-    },
-    {
-      id: 'EX-04',
-      title: 'Lập trình C/C++ Căn bản & Cấu trúc dữ liệu',
-      roomCode: '#HUBT-3012',
-      examCode: 'PRG-101',
-      subjectCode: 'PRG101',
-      subjectColor: 'yellow',
-      mode: 'Chính thức',
-      modeColor: 'blue',
-      score: 7.8,
-      correctCount: '31/40',
-      duration: '42 phút',
-      status: 'Đạt kết quả',
-      date: '25/10/2026',
-      totalQuestions: 40,
-      passingScore: 5.0
-    },
-    {
-      id: 'EX-05',
-      title: 'Hệ quản trị Cơ sở dữ liệu quan hệ SQL',
-      roomCode: '#DB-9901',
-      examCode: 'DBS-201',
-      subjectCode: 'DBS201',
-      subjectColor: 'blue',
-      mode: 'Thi thử',
-      modeColor: 'green',
-      score: 8.0,
-      correctCount: '32/40',
-      duration: '35 phút',
-      status: 'Đạt kết quả',
-      date: '02/11/2026',
-      totalQuestions: 40,
-      passingScore: 5.0
-    },
-    {
-      id: 'EX-06',
-      title: 'Pháp luật đại cương & Nhà nước Việt Nam',
-      roomCode: '#LAW-4001',
-      examCode: 'LAW-101',
-      subjectCode: 'LAW101',
-      subjectColor: 'purple',
-      mode: 'Chính thức',
-      modeColor: 'blue',
-      score: 9.0,
-      correctCount: '45/50',
-      duration: '48 phút',
-      status: 'Đạt kết quả',
-      date: '08/11/2026',
-      totalQuestions: 50,
-      passingScore: 5.0
-    }
-  ];
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [loadingDetailId, setLoadingDetailId] = useState(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  // Lọc dữ liệu thời gian thực
-  const filteredExams = useMemo(() => {
-    return mockExamHistory.filter((exam) => {
-      // 1. Tìm kiếm theo tên môn, mã phòng, mã đề
-      if (searchTerm.trim()) {
-        const term = searchTerm.toLowerCase();
-        const matchTitle = exam.title.toLowerCase().includes(term);
-        const matchRoom = exam.roomCode.toLowerCase().includes(term);
-        const matchExamCode = exam.examCode.toLowerCase().includes(term);
-        if (!matchTitle && !matchRoom && !matchExamCode) return false;
-      }
+  // Debounce từ khóa tìm kiếm 350ms
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchTerm.trim());
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
 
-      // 2. Chế độ thi
-      if (selectedMode !== 'all') {
-        if (selectedMode === 'official' && exam.mode !== 'Chính thức') return false;
-        if (selectedMode === 'practice' && exam.mode !== 'Thi thử') return false;
-        if (selectedMode === 'survey' && exam.mode !== 'Khảo sát') return false;
-      }
+  useEffect(() => {
+    let isCancelled = false;
 
-      // 3. Mức điểm
-      if (selectedScore !== 'all') {
-        if (selectedScore === 'high' && exam.score < 9.0) return false;
-        if (selectedScore === 'good' && (exam.score < 8.0 || exam.score >= 9.0)) return false;
-        if (selectedScore === 'medium' && (exam.score < 5.0 || exam.score >= 8.0)) return false;
-        if (selectedScore === 'fail' && exam.score >= 5.0) return false;
-      }
+    studentResultApi
+      .list({
+        search: debouncedSearch,
+        mode: selectedMode,
+        scoreRange: selectedScore,
+        fromDate: validDateFilter,
+        page: currentPage,
+        perPage: pageSize,
+      })
+      .then((res) => {
+        if (isCancelled) return;
+        const items = Array.isArray(res?.data?.results) ? res.data.results : [];
+        const pageMeta = res?.data?.pagination || {
+          current_page: 1,
+          last_page: 1,
+          per_page: pageSize,
+          total: items.length,
+          from: items.length > 0 ? 1 : 0,
+          to: items.length,
+        };
 
-      return true;
-    });
-  }, [searchTerm, selectedMode, selectedScore]);
+        setResults(items);
+        setPagination(pageMeta);
+        setJumpPageInput(String(pageMeta.current_page || 1));
+        setErrorMessage('');
+      })
+      .catch((err) => {
+        if (isCancelled) return;
+        setErrorMessage(err?.message || 'Không thể tải lịch sử bài thi. Vui lòng thử lại.');
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
+      });
 
-  // Đặt lại toàn bộ bộ lọc
+    return () => {
+      isCancelled = true;
+    };
+  }, [currentPage, debouncedSearch, pageSize, refreshTick, selectedMode, selectedScore, validDateFilter]);
+
+  const handleRetry = () => {
+    setIsLoading(true);
+    setErrorMessage('');
+    setRefreshTick((t) => t + 1);
+  };
+
   const handleResetFilters = () => {
     setSearchTerm('');
+    setDebouncedSearch('');
     setSelectedMode('all');
     setSelectedScore('all');
     setDateFilter('');
+    setValidDateFilter('');
     setCurrentPage(1);
     setJumpPageInput('1');
   };
 
-  const handleReviewClick = (exam) => {
-    if (onViewResult) {
-      onViewResult(exam);
-    } else {
-      alert(`Đang mở bảng điểm chi tiết bài thi: ${exam.title}`);
+  const handleReviewClick = async (item) => {
+    if (!onViewResult || loadingDetailId !== null) {
+      return;
+    }
+
+    setLoadingDetailId(item.id);
+    setErrorMessage('');
+
+    try {
+      const res = await studentResultApi.show(item.id);
+      if (res?.data?.result) {
+        onViewResult(mapSubmittedResultToView(res.data.result, user));
+      }
+    } catch (err) {
+      setErrorMessage(err?.message || 'Không thể tải chi tiết bài thi.');
+    } finally {
+      setLoadingDetailId(null);
     }
   };
+
+  const lastPage = Math.max(1, Number(pagination.last_page) || 1);
+  const pageNumbers = buildPageNumbers(currentPage, lastPage);
 
   const handleJumpPage = (e) => {
     if (e.key === 'Enter') {
       const pageNum = parseInt(jumpPageInput, 10);
-      if (pageNum >= 1 && pageNum <= 5) {
+      if (pageNum >= 1 && pageNum <= lastPage) {
         setCurrentPage(pageNum);
+      } else {
+        setJumpPageInput(String(currentPage));
       }
     }
   };
+
+  const dateHasPartialInput = dateFilter.trim() !== '' && parseFilterDate(dateFilter) === null;
 
   return (
     <main className="exam-history-main">
@@ -188,11 +173,13 @@ export default function ExamHistoryPage({ onViewResult }) {
         <div className="history-header-row">
           <div>
             <h1 className="history-heading-title">Lịch sử thi</h1>
-            <p className="history-subtitle-meta">Xem lại kết quả, bài làm chi tiết và tiến độ các kỳ thi đã hoàn thành</p>
+            <p className="history-subtitle-meta">
+              Xem lại kết quả, bài làm chi tiết và tiến độ các kỳ thi đã hoàn thành
+            </p>
           </div>
         </div>
 
-        {/* 2. Thẻ Bộ lọc tìm kiếm chuẩn Figma */}
+        {/* 2. Thẻ Bộ lọc tìm kiếm */}
         <div className="history-filter-card">
           <div className="filter-card-header">
             <div className="filter-header-left">
@@ -229,9 +216,12 @@ export default function ExamHistoryPage({ onViewResult }) {
                 <input
                   type="text"
                   className="filter-input-field"
-                  placeholder="Tìm theo tên môn, mã phòng..."
+                  placeholder="Tìm theo tên môn, mã phòng, mã đề..."
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setCurrentPage(1);
+                  }}
                 />
               </div>
             </div>
@@ -243,7 +233,10 @@ export default function ExamHistoryPage({ onViewResult }) {
                 <select
                   className="filter-select-field"
                   value={selectedMode}
-                  onChange={(e) => setSelectedMode(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedMode(e.target.value);
+                    setCurrentPage(1);
+                  }}
                 >
                   <option value="all">Tất cả chế độ</option>
                   <option value="official">Thi chính thức</option>
@@ -252,7 +245,7 @@ export default function ExamHistoryPage({ onViewResult }) {
                 </select>
                 <span className="filter-select-chevron">
                   <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth="1.8">
-                    <path d="M1 1l4 4 4-4" strokeLinecap="round" strokeLinejoin="round"/>
+                    <path d="M1 1l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </span>
               </div>
@@ -265,7 +258,10 @@ export default function ExamHistoryPage({ onViewResult }) {
                 <select
                   className="filter-select-field"
                   value={selectedScore}
-                  onChange={(e) => setSelectedScore(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedScore(e.target.value);
+                    setCurrentPage(1);
+                  }}
                 >
                   <option value="all">Tất cả mức điểm</option>
                   <option value="high">Xuất sắc (≥ 9.0)</option>
@@ -275,7 +271,7 @@ export default function ExamHistoryPage({ onViewResult }) {
                 </select>
                 <span className="filter-select-chevron">
                   <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth="1.8">
-                    <path d="M1 1l4 4 4-4" strokeLinecap="round" strokeLinejoin="round"/>
+                    <path d="M1 1l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </span>
               </div>
@@ -298,14 +294,46 @@ export default function ExamHistoryPage({ onViewResult }) {
                   className="filter-input-field"
                   placeholder="dd/mm/yyyy"
                   value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
+                  onChange={(e) => {
+                    const nextValue = e.target.value;
+                    setDateFilter(nextValue);
+                    const parsed = parseFilterDate(nextValue);
+                    if (parsed !== null) {
+                      setValidDateFilter(parsed);
+                      setCurrentPage(1);
+                    }
+                  }}
+                  title={dateHasPartialInput ? 'Nhập đủ định dạng dd/mm/yyyy (vd: 08/12/2026)' : ''}
                 />
               </div>
             </div>
           </div>
         </div>
 
-        {/* 3. Bảng Dữ liệu Kết quả thi chuẩn Figma */}
+        {errorMessage && (
+          <div
+            style={{
+              width: '100%',
+              padding: '12px 16px',
+              background: '#FEF2F2',
+              border: '1px solid #FECACA',
+              borderRadius: '8px',
+              color: '#991B1B',
+              fontSize: '13px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              boxSizing: 'border-box',
+            }}
+          >
+            <span>{errorMessage}</span>
+            <button type="button" className="btn-view-result" onClick={handleRetry}>
+              Thử lại
+            </button>
+          </div>
+        )}
+
+        {/* 3. Bảng Dữ liệu Kết quả thi */}
         <div className="history-table-card">
           <div className="history-table-scroll">
             <table className="history-data-table">
@@ -321,82 +349,122 @@ export default function ExamHistoryPage({ onViewResult }) {
                 </tr>
               </thead>
               <tbody>
-                {filteredExams.length > 0 ? (
-                  filteredExams.map((exam) => (
-                    <tr key={exam.id}>
-                      {/* Đề thi & Học phần */}
-                      <td>
-                        <div className="exam-item-info-cell">
-                          <div className={`subject-icon-box ${exam.subjectColor}`}>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                              <polyline points="14 2 14 8 20 8"></polyline>
-                              <line x1="16" y1="13" x2="8" y2="13"></line>
-                              <line x1="16" y1="17" x2="8" y2="17"></line>
+                {isLoading ? (
+                  <tr>
+                    <td colSpan="7" style={{ textAlign: 'center', padding: '40px', color: '#64748B' }}>
+                      Đang tải lịch sử bài thi...
+                    </td>
+                  </tr>
+                ) : results.length > 0 ? (
+                  results.map((item, idx) => {
+                    const subjectColor = SUBJECT_COLOR_CYCLE[(item.subject?.id || idx) % SUBJECT_COLOR_CYCLE.length];
+                    const modeColor = MODE_COLOR_MAP[item.mode] || 'blue';
+                    const scoreNum = Number(item.score ?? 0);
+                    const scoreClass = scoreNum >= 8.5 ? 'high' : scoreNum >= 5.0 ? 'pass' : 'fail';
+                    const isFailStatus = item.is_passed === false || item.status === 'auto_submitted';
+                    const isReviewLoading = loadingDetailId === item.id;
+
+                    return (
+                      <tr key={item.id}>
+                        {/* Đề thi & Học phần */}
+                        <td>
+                          <div className="exam-item-info-cell">
+                            <div className={`subject-icon-box ${subjectColor}`}>
+                              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                              </svg>
+                            </div>
+                            <div className="exam-meta-text-col">
+                              <span className="exam-item-title">{item.title}</span>
+                              <span className="exam-item-submeta">
+                                Mã phòng: {item.room_code}
+                                {item.exam_code ? ` • Mã đề: ${item.exam_code}` : ''}
+                                {item.submitted_at ? ` • ${formatDate(item.submitted_at)}` : ''}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Chế độ thi */}
+                        <td>
+                          <span className={`mode-badge ${modeColor}`}>{item.mode_label}</span>
+                        </td>
+
+                        {/* Điểm số */}
+                        <td>
+                          <span className={`exam-score-text ${scoreClass}`}>
+                            {scoreNum.toFixed(1)}
+                          </span>
+                        </td>
+
+                        {/* Số câu đúng */}
+                        <td>
+                          <span className="exam-correct-text">
+                            {item.correct_count}/{item.total_questions}
+                          </span>
+                        </td>
+
+                        {/* Thời gian */}
+                        <td>
+                          <span className="exam-time-text">
+                            {formatSpentDuration(item.duration_seconds)}
+                          </span>
+                        </td>
+
+                        {/* Trạng thái */}
+                        <td>
+                          <span
+                            className="status-pill"
+                            style={
+                              isFailStatus && item.is_passed === false
+                                ? {
+                                    background: '#FEF2F2',
+                                    borderColor: '#FECACA',
+                                    color: '#B91C1C',
+                                  }
+                                : undefined
+                            }
+                          >
+                            <span
+                              className="status-pill-dot"
+                              style={
+                                isFailStatus && item.is_passed === false
+                                  ? { background: '#DC2626' }
+                                  : undefined
+                              }
+                            ></span>
+                            <span>{item.status_label}</span>
+                          </span>
+                        </td>
+
+                        {/* Nút Thao tác */}
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="btn-view-result"
+                            disabled={loadingDetailId !== null}
+                            onClick={() => handleReviewClick(item)}
+                            title="Xem lại bài thi & đáp án chi tiết"
+                          >
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                              <circle cx="12" cy="12" r="3"></circle>
                             </svg>
-                          </div>
-                          <div className="exam-meta-text-col">
-                            <span className="exam-item-title">{exam.title}</span>
-                            <span className="exam-item-submeta">
-                              Mã phòng: {exam.roomCode} • Mã đề: {exam.examCode}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Chế độ thi */}
-                      <td>
-                        <span className={`mode-badge ${exam.modeColor}`}>
-                          {exam.mode}
-                        </span>
-                      </td>
-
-                      {/* Điểm số */}
-                      <td>
-                        <span className={`exam-score-text ${exam.score >= 8.5 ? 'high' : exam.score >= 5.0 ? 'pass' : 'fail'}`}>
-                          {exam.score.toFixed(1)}
-                        </span>
-                      </td>
-
-                      {/* Số câu đúng */}
-                      <td>
-                        <span className="exam-correct-text">{exam.correctCount}</span>
-                      </td>
-
-                      {/* Thời gian */}
-                      <td>
-                        <span className="exam-time-text">{exam.duration}</span>
-                      </td>
-
-                      {/* Trạng thái */}
-                      <td>
-                        <span className="status-pill">
-                          <span className="status-pill-dot"></span>
-                          <span>{exam.status}</span>
-                        </span>
-                      </td>
-
-                      {/* Nút Thao tác */}
-                      <td style={{ textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          className="btn-view-result"
-                          onClick={() => handleReviewClick(exam)}
-                          title="Xem lại bài thi & đáp án chi tiết"
-                        >
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                            <circle cx="12" cy="12" r="3"></circle>
-                          </svg>
-                          <span>Xem lại</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                            <span>{isReviewLoading ? 'Đang tải...' : 'Xem lại'}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 ) : (
                   <tr>
                     <td colSpan="7" style={{ textAlign: 'center', padding: '40px', color: '#64748B' }}>
-                      Không tìm thấy bài thi nào phù hợp với bộ lọc.
+                      {debouncedSearch || selectedMode !== 'all' || selectedScore !== 'all' || validDateFilter
+                        ? 'Không tìm thấy bài thi nào phù hợp với bộ lọc.'
+                        : 'Bạn chưa hoàn thành bài thi nào.'}
                     </td>
                   </tr>
                 )}
@@ -404,20 +472,25 @@ export default function ExamHistoryPage({ onViewResult }) {
             </table>
           </div>
 
-          {/* 4. Thanh phân trang chuẩn Figma */}
+          {/* 4. Thanh phân trang */}
           <div className="history-pagination-row">
             <div className="pagination-left-info">
               <span>Hiển thị</span>
               <select
                 className="pagination-select-limit"
                 value={pageSize}
-                onChange={(e) => setPageSize(Number(e.target.value))}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
               >
                 <option value={10}>10</option>
                 <option value={20}>20</option>
                 <option value={50}>50</option>
               </select>
-              <span>trong <strong>{filteredExams.length}</strong> bài thi</span>
+              <span>
+                trong <strong>{pagination.total}</strong> bài thi
+              </span>
             </div>
 
             <div className="pagination-controls-center">
@@ -425,7 +498,7 @@ export default function ExamHistoryPage({ onViewResult }) {
                 type="button"
                 className="btn-page-nav"
                 onClick={() => setCurrentPage(1)}
-                disabled={currentPage === 1}
+                disabled={currentPage <= 1 || isLoading}
                 title="Trang đầu"
               >
                 &laquo;
@@ -434,22 +507,27 @@ export default function ExamHistoryPage({ onViewResult }) {
                 type="button"
                 className="btn-page-nav"
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
+                disabled={currentPage <= 1 || isLoading}
                 title="Trang trước"
               >
                 &lsaquo;
               </button>
-              <button type="button" className={`btn-page-nav ${currentPage === 1 ? 'active' : ''}`} onClick={() => setCurrentPage(1)}>
-                1
-              </button>
-              <button type="button" className={`btn-page-nav ${currentPage === 2 ? 'active' : ''}`} onClick={() => setCurrentPage(2)}>
-                2
-              </button>
+              {pageNumbers.map((pageNum) => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  className={`btn-page-nav ${currentPage === pageNum ? 'active' : ''}`}
+                  disabled={isLoading}
+                  onClick={() => setCurrentPage(pageNum)}
+                >
+                  {pageNum}
+                </button>
+              ))}
               <button
                 type="button"
                 className="btn-page-nav"
-                onClick={() => setCurrentPage((p) => Math.min(2, p + 1))}
-                disabled={currentPage === 2}
+                onClick={() => setCurrentPage((p) => Math.min(lastPage, p + 1))}
+                disabled={currentPage >= lastPage || isLoading}
                 title="Trang sau"
               >
                 &rsaquo;
@@ -457,8 +535,8 @@ export default function ExamHistoryPage({ onViewResult }) {
               <button
                 type="button"
                 className="btn-page-nav"
-                onClick={() => setCurrentPage(2)}
-                disabled={currentPage === 2}
+                onClick={() => setCurrentPage(lastPage)}
+                disabled={currentPage >= lastPage || isLoading}
                 title="Trang cuối"
               >
                 &raquo;
@@ -481,4 +559,3 @@ export default function ExamHistoryPage({ onViewResult }) {
     </main>
   );
 }
-

@@ -40,6 +40,79 @@ export function formatDurationSeconds(totalSeconds) {
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 }
 
+export function formatSpentDuration(totalSeconds) {
+  const safe = Math.max(0, Number(totalSeconds) || 0);
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+
+  if (hours > 0) {
+    return `${hours}g ${minutes}p ${seconds}s`;
+  }
+
+  return `${minutes}p ${pad(seconds)}s`;
+}
+
+/**
+ * Chuyển kết quả bài thi đã chấm từ API (/submit hoặc /student/results/{id})
+ * sang cấu trúc dùng bởi ExamResultPage.jsx.
+ */
+export function mapSubmittedResultToView(apiResult, fallbackUser) {
+  const reviewQuestions = Array.isArray(apiResult?.questions)
+    ? apiResult.questions.map((item, idx) => {
+        const scoreNum = Number(item.score ?? 1);
+        const earnedNum = Number(item.score_earned ?? 0);
+        const pointsLabel =
+          item.status === 'correct'
+            ? `+${earnedNum.toFixed(2)} ĐIỂM`
+            : `${earnedNum.toFixed(2)} / ${scoreNum.toFixed(2)} ĐIỂM`;
+
+        return {
+          id: item.order || idx + 1,
+          questionId: item.question_id,
+          status: item.status || 'skip',
+          title: item.content,
+          image: item.image || null,
+          points: pointsLabel,
+          solution: item.explanation || '',
+          options: Array.isArray(item.options)
+            ? item.options.map((opt) => ({
+                id: opt.id,
+                key: opt.key,
+                text: opt.content,
+                isChosen: Boolean(opt.is_chosen),
+                isCorrect: Boolean(opt.is_correct),
+              }))
+            : [],
+        };
+      })
+    : [];
+
+  return {
+    isBackendResult: true,
+    attemptId: apiResult.attempt_id || apiResult.id,
+    examSessionId: apiResult.exam_session_id,
+    status: apiResult.status,
+    title: apiResult.title,
+    roomCode: apiResult.room_code || 'ONLINE',
+    examCode: apiResult.exam_code,
+    candidateName: apiResult.candidate_name || fallbackUser?.name || 'Sinh viên',
+    candidateSBD: apiResult.candidate_code || fallbackUser?.student_code || '---',
+    submitTime: apiResult.submitted_at ? formatDateTime(apiResult.submitted_at) : 'Vừa nộp',
+    durationTotal: `${apiResult.duration_minutes || 45} phút`,
+    timeSpent: formatSpentDuration(apiResult.duration_seconds),
+    totalScore: Number(apiResult.score ?? 0).toFixed(1),
+    maxScore: Number(apiResult.max_score ?? 10).toFixed(0),
+    correctCount: Number(apiResult.correct_count ?? 0),
+    wrongCount: Number(apiResult.wrong_count ?? 0),
+    skipCount: Number(apiResult.skip_count ?? 0),
+    totalQuestions: Number(apiResult.total_questions ?? reviewQuestions.length),
+    allowReviewQuestions: Boolean(apiResult.allow_review_questions ?? true),
+    allowReviewSolutions: Boolean(apiResult.allow_review_solutions ?? true),
+    questions: reviewQuestions,
+  };
+}
+
 /**
  * Chuyển bài thi từ API (danh sách hoặc chi tiết) sang view model dùng chung cho
  * Dashboard, Chuẩn bị vào thi và Làm bài.

@@ -51,6 +51,7 @@ export default function StudentPortal() {
   const [activeAttempt, setActiveAttempt] = useState(null)
   const [activeAttemptId, setActiveAttemptId] = useState(initialSavedAttemptId)
   const [examResult, setExamResult] = useState(null)
+  const [resultOrigin, setResultOrigin] = useState('exam') // 'exam' | 'history'
 
   const handleNavChange = (navKey) => {
     if (navKey === 'home') {
@@ -87,11 +88,16 @@ export default function StudentPortal() {
     writeSavedAttemptId(null)
     setActiveAttempt(null)
     setActiveAttemptId(null)
+    setResultOrigin('exam')
     setExamResult(resultData)
     setCurrentPage('result')
   }
 
   const handleRetakeExam = () => {
+    if (resultOrigin === 'history') {
+      setCurrentPage('history')
+      return
+    }
     if (selectedExam?.id) {
       setCurrentPage('prep')
       return
@@ -106,18 +112,9 @@ export default function StudentPortal() {
     setCurrentPage('dashboard')
   }
 
-  const handleViewHistoryResult = (exam) => {
-    setExamResult({
-      title: exam.title,
-      roomCode: exam.roomCode,
-      code: exam.examCode,
-      totalScore: String(exam.score),
-      maxScore: '10',
-      correctCount: parseInt(exam.correctCount.split('/')[0], 10) || 18,
-      totalQuestions: parseInt(exam.correctCount.split('/')[1], 10) || 40,
-      timeSpent: exam.duration,
-      submitTime: exam.date + ' • 10:15',
-    })
+  const handleViewHistoryResult = (mappedResult) => {
+    setResultOrigin('history')
+    setExamResult(mappedResult)
     setCurrentPage('result')
   }
 
@@ -198,7 +195,8 @@ export default function StudentPortal() {
           <div style={{ display: 'flex', flexDirection: 'column', width: '100%', flex: 1 }}>
             <ExamResultPage
               exam={examResult || selectedExam}
-              onBack={handleBackToDashboard}
+              resultOrigin={resultOrigin}
+              onBack={resultOrigin === 'history' ? () => setCurrentPage('history') : handleBackToDashboard}
               onRetake={handleRetakeExam}
             />
           </div>
