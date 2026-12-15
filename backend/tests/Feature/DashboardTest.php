@@ -53,6 +53,7 @@ class DashboardTest extends TestCase
 
         $response
             ->assertOk()
+            ->assertHeader('content-type', 'application/json')
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('data.year', 2026)
             ->assertJsonPath('data.kpi.students.total', 2)
@@ -80,6 +81,25 @@ class DashboardTest extends TestCase
             ->assertJsonPath('data.top_exams.0.attempts', 7)
             ->assertJsonStructure([
                 'data' => [
+                    'year',
+                    'kpi' => [
+                        'students' => ['total', 'active'],
+                        'exams' => ['total', 'active', 'attempts'],
+                        'subjects' => ['total'],
+                        'notifications' => ['total', 'unread'],
+                    ],
+                    'monthly_visits' => [
+                        '*' => ['month', 'month_label', 'label', 'count'],
+                    ],
+                    'monthly_visit_summary' => [
+                        'total_visits',
+                        'peak_visits',
+                        'peak_month',
+                        'average_visits_per_month',
+                    ],
+                    'recent_exams' => [
+                        '*' => ['id', 'code', 'slug', 'name', 'question_count', 'duration_minutes', 'attempts', 'status', 'starts_at', 'ends_at'],
+                    ],
                     'top_exams' => [
                         '*' => ['id', 'code', 'slug', 'name', 'question_count', 'duration_minutes', 'attempts', 'status', 'starts_at', 'ends_at'],
                     ],
@@ -117,5 +137,35 @@ class DashboardTest extends TestCase
         $this->getJson('/api/admin/dashboard?year=1900')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['year']);
+
+        $this->getJson('/api/admin/dashboard?year=2101')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['year']);
+
+        $this->getJson('/api/admin/dashboard?year=not-a-number')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['year']);
+    }
+
+    public function test_dashboard_limits_top_exams_to_ten_ordered_by_attempts(): void
+    {
+        $owner = User::factory()->create(['role' => 'teacher', 'status' => 'active']);
+        $subject = Subject::factory()->for($owner, 'createdBy')->create();
+
+        foreach (range(1, 12) as $attempts) {
+            Exam::factory()
+                ->for($subject)
+                ->for($owner, 'createdBy')
+                ->create([
+                    'name' => "Đề thi {$attempts}",
+                    'attempts' => $attempts,
+                ]);
+        }
+
+        $this->getJson('/api/admin/dashboard?year=2026')
+            ->assertOk()
+            ->assertJsonCount(10, 'data.top_exams')
+            ->assertJsonPath('data.top_exams.0.attempts', 12)
+            ->assertJsonPath('data.top_exams.9.attempts', 3);
     }
 }

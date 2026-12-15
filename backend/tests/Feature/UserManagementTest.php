@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -41,13 +42,30 @@ class UserManagementTest extends TestCase
         $response = $this->getJson('/api/admin/users?search=maianh&role=student&status=active&per_page=10');
 
         $response->assertOk()
+            ->assertHeader('content-type', 'application/json')
             ->assertJsonPath('status', 'success')
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.name', 'Đặng Mai Anh')
             ->assertJsonPath('kpi.total', 4)
             ->assertJsonPath('kpi.active', 2)
             ->assertJsonPath('kpi.banned', 1)
-            ->assertJsonPath('kpi.pending', 1);
+            ->assertJsonPath('kpi.pending', 1)
+            ->assertJsonStructure([
+                'status',
+                'data' => [
+                    '*' => [
+                        'id',
+                        'name',
+                        'email',
+                        'role',
+                        'status',
+                        'avatar_url',
+                        'created_at',
+                    ],
+                ],
+                'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+                'kpi' => ['total', 'active', 'banned', 'pending'],
+            ]);
     }
 
     public function test_can_create_user_with_frontend_fields_and_hashed_password(): void
@@ -71,6 +89,55 @@ class UserManagementTest extends TestCase
 
         $user = User::where('email', 'tuan.tm@student.huce.edu.vn')->firstOrFail();
         $this->assertTrue(Hash::check('secret123', $user->password));
+    }
+
+    public function test_create_user_returns_422_for_invalid_email_and_unconfirmed_password(): void
+    {
+        $this->postJson('/api/admin/users', [
+            'name' => 'Nguyễn Minh An',
+            'email' => 'not-an-email',
+            'role' => 'student',
+            'password' => 'secret123',
+            'confirmPassword' => 'different123',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['email', 'password'])
+            ->assertJsonPath('errors.email.0', 'Địa chỉ Email không hợp lệ.')
+            ->assertJsonPath('errors.password.0', 'Mật khẩu và xác nhận mật khẩu không khớp.');
+
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_create_user_returns_422_for_duplicate_unique_fields_and_invalid_values(): void
+    {
+        User::factory()->create([
+            'email' => 'existing@example.test',
+            'student_code' => 'SV-001',
+        ]);
+
+        $this->postJson('/api/admin/users', [
+            'name' => 'Nguyễn Minh An',
+            'email' => 'existing@example.test',
+            'student_code' => 'SV-001',
+            'role' => 'invalid-role',
+            'status' => 'invalid-status',
+            'gender' => 'invalid-gender',
+            'password' => 'short',
+            'password_confirmation' => 'different',
+            'avatar' => UploadedFile::fake()->create('avatar.txt', 10, 'text/plain'),
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'email',
+                'student_code',
+                'role',
+                'status',
+                'gender',
+                'password',
+                'avatar',
+            ]);
+
+        $this->assertDatabaseCount('users', 1);
     }
 
     public function test_can_show_update_toggle_status_and_delete_user(): void
@@ -112,6 +179,21 @@ class UserManagementTest extends TestCase
         $this->assertDatabaseMissing('users', ['id' => $user->id]);
     }
 
+    public function test_missing_user_endpoints_return_404(): void
+    {
+        $this->getJson('/api/admin/users/999999')
+            ->assertNotFound();
+
+        $this->putJson('/api/admin/users/999999', ['name' => 'Không tồn tại'])
+            ->assertNotFound();
+
+        $this->patchJson('/api/admin/users/999999/status', ['status' => 'banned'])
+            ->assertNotFound();
+
+        $this->deleteJson('/api/admin/users/999999')
+            ->assertNotFound();
+    }
+
     public function test_can_perform_bulk_actions(): void
     {
         $users = User::factory()->count(2)->create(['status' => 'active']);
@@ -134,5 +216,23 @@ class UserManagementTest extends TestCase
             ->assertJsonPath('affected', 2);
 
         $this->assertSame(0, User::whereIn('id', $ids)->count());
+    }
+
+    public function test_user_filter_status_and_bulk_validation_return_422(): void
+    {
+        $this->getJson('/api/admin/users?role=invalid&status=invalid&per_page=101')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['role', 'status', 'per_page']);
+
+        $this->patchJson('/api/admin/users/999999/status', ['status' => 'invalid'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['status']);
+
+        $this->postJson('/api/admin/users/bulk', [
+            'ids' => [],
+            'action' => 'invalid',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['ids', 'action']);
     }
 }

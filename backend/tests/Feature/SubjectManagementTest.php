@@ -32,6 +32,7 @@ class SubjectManagementTest extends TestCase
 
         $this->getJson('/api/admin/subjects?search=nguyễn&sort=code-asc&per_page=1')
             ->assertOk()
+            ->assertHeader('content-type', 'application/json')
             ->assertJsonPath('status', 'success')
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.code', 'BIO-101')
@@ -39,7 +40,24 @@ class SubjectManagementTest extends TestCase
             ->assertJsonPath('meta.per_page', 1)
             ->assertJsonPath('meta.total', 2)
             ->assertJsonPath('kpi.total', 3)
-            ->assertJsonPath('kpi.owners', 3);
+            ->assertJsonPath('kpi.owners', 3)
+            ->assertJsonStructure([
+                'status',
+                'data' => [
+                    '*' => [
+                        'id',
+                        'code',
+                        'name',
+                        'description',
+                        'created_by',
+                        'owner',
+                        'owner_email',
+                        'created_at',
+                    ],
+                ],
+                'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+                'kpi' => ['total', 'owners'],
+            ]);
     }
 
     public function test_create_update_show_and_delete_subject_with_frontend_fields(): void
@@ -123,6 +141,42 @@ class SubjectManagementTest extends TestCase
             ->assertJsonPath('errors.created_by.0', 'Người sở hữu đã chọn không tồn tại.');
 
         $this->assertDatabaseCount('subjects', 1);
+    }
+
+    public function test_missing_subject_detail_and_update_return_404(): void
+    {
+        $this->getJson('/api/admin/subjects/999999')
+            ->assertNotFound();
+
+        $this->putJson('/api/admin/subjects/999999', ['name' => 'Không tồn tại'])
+            ->assertNotFound();
+
+        $this->deleteJson('/api/admin/subjects/999999')
+            ->assertNotFound();
+    }
+
+    public function test_subject_update_and_filters_return_validation_errors(): void
+    {
+        $subject = Subject::factory()->create(['code' => 'IT-201']);
+        $otherSubject = Subject::factory()->create(['code' => 'IT-202']);
+
+        $this->putJson("/api/admin/subjects/{$subject->id}", [
+            'code' => 'it-202',
+            'created_by' => 999999,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['code', 'created_by']);
+
+        $this->getJson('/api/admin/subjects?sort=invalid&per_page=101&page=0')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['sort', 'per_page', 'page']);
+
+        $this->postJson('/api/admin/subjects/bulk', [
+            'ids' => [$otherSubject->id, $otherSubject->id],
+            'action' => 'invalid',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['ids.1', 'action']);
     }
 
     public function test_bulk_delete_removes_only_selected_subjects_and_rejects_invalid_ids(): void
