@@ -22,7 +22,13 @@ class UserController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $filters = $request->only(['search', 'role', 'status', 'sort', 'per_page']);
+        $filters = $request->validate([
+            'search' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'role' => ['sometimes', 'string', Rule::in(['all', 'super-admin', 'admin', 'teacher', 'student'])],
+            'status' => ['sometimes', 'string', Rule::in(['all', 'active', 'banned', 'pending'])],
+            'sort' => ['sometimes', 'string', Rule::in(['latest', 'oldest', 'name'])],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
         $result = $this->userService->listUsers($filters);
         $paginator = $result['paginator'];
 

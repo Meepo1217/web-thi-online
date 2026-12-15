@@ -143,6 +143,8 @@ class NotificationService extends BaseService
      */
     public function deleteNotification(int|string $id): bool
     {
+        $this->getNotificationById($id);
+
         return $this->notificationRepository->bulkDelete([$id]) > 0;
     }
 
@@ -280,7 +282,8 @@ class NotificationService extends BaseService
             $payload['type'] = self::CATEGORY_TYPES[$data['category']] ?? 'notice';
         }
 
-        if (! isset($payload['content'])) {
+        $hasContentParts = array_key_exists('greeting', $data) || array_key_exists('body', $data);
+        if (! isset($payload['content']) && $hasContentParts) {
             $contentParts = array_filter([
                 $data['greeting'] ?? null,
                 $data['body'] ?? null,
@@ -300,7 +303,10 @@ class NotificationService extends BaseService
             $scheduleParts[] = 'Tác động: '.$data['impact'];
         }
         if ($scheduleParts !== []) {
-            $payload['content'] = trim($payload['content'])."\n\n".implode("\n", $scheduleParts);
+            $content = trim((string) ($payload['content'] ?? ''));
+            $payload['content'] = $content === ''
+                ? implode("\n", $scheduleParts)
+                : $content."\n\n".implode("\n", $scheduleParts);
         }
 
         return $payload;

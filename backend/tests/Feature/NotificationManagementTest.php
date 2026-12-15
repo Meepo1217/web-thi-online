@@ -125,6 +125,7 @@ class NotificationManagementTest extends TestCase
 
         $this->getJson('/api/admin/notifications?search=lịch&type=session&target=student&is_read=0&time=7d&per_page=1')
             ->assertOk()
+            ->assertHeader('content-type', 'application/json')
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Lịch thi giữa kỳ')
             ->assertJsonPath('data.0.target', 'Thí sinh')
@@ -134,7 +135,27 @@ class NotificationManagementTest extends TestCase
             ->assertJsonPath('kpi.total', 3)
             ->assertJsonPath('kpi.unread', 2)
             ->assertJsonPath('kpi.read', 1)
-            ->assertJsonPath('kpi.emergency', 1);
+            ->assertJsonPath('kpi.emergency', 1)
+            ->assertJsonStructure([
+                'status',
+                'data' => [
+                    '*' => [
+                        'id',
+                        'type',
+                        'title',
+                        'content',
+                        'is_read',
+                        'status',
+                        'target',
+                        'recipient_count',
+                        'read_count',
+                        'unread_count',
+                        'created_at',
+                    ],
+                ],
+                'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+                'kpi' => ['total', 'read', 'unread', 'emergency'],
+            ]);
     }
 
     public function test_candidate_filter_includes_legacy_candidate_role_values(): void
@@ -296,6 +317,96 @@ class NotificationManagementTest extends TestCase
         $this->assertDatabaseCount('notification_broadcasts', 0);
     }
 
+    public function test_broadcast_without_matching_active_recipients_returns_422(): void
+    {
+        User::factory()->create(['role' => 'student', 'status' => 'active']);
+
+        $this->postJson('/api/admin/notifications', [
+            'title' => 'Thông báo dành cho giảng viên',
+            'type' => 'notice',
+            'content' => 'Nội dung thông báo.',
+            'target' => 'Giảng viên',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['target'])
+            ->assertJsonPath('errors.target.0', 'Không tìm thấy người nhận phù hợp để gửi thông báo.');
+
+        $this->assertDatabaseCount('notifications', 0);
+        $this->assertDatabaseCount('notification_broadcasts', 0);
+    }
+
+    public function test_missing_broadcast_detail_and_update_return_404(): void
+    {
+        $this->getJson('/api/admin/notifications/999999')
+            ->assertNotFound();
+
+        $this->putJson('/api/admin/notifications/999999', ['title' => 'Thông báo mới'])
+            ->assertNotFound();
+
+        $this->patchJson('/api/admin/notifications/999999/status', ['status' => 'read'])
+            ->assertNotFound();
+
+        $this->deleteJson('/api/admin/notifications/999999')
+            ->assertNotFound();
+    }
+
+    public function test_notification_filters_bulk_and_status_validation_return_422(): void
+    {
+        $this->getJson('/api/admin/notifications?target=invalid&is_read=invalid&time=invalid&per_page=101')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['target', 'is_read', 'time', 'per_page']);
+
+        $this->postJson('/api/admin/notifications/bulk', [
+            'ids' => [999999],
+            'action' => 'invalid',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['ids.0', 'action']);
+
+        $this->patchJson('/api/admin/notifications/999999/status', [
+            'is_read' => 'invalid',
+            'status' => 'invalid',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['is_read', 'status']);
+    }
+
+    public function test_notification_update_rejects_empty_required_fields(): void
+    {
+        $user = User::factory()->create(['role' => 'student', 'status' => 'active']);
+        $broadcast = $this->createBroadcastForUser($user);
+
+        $this->putJson("/api/admin/notifications/{$broadcast->id}", [
+            'title' => '',
+            'type' => '',
+            'content' => '',
+            'is_read' => 'invalid',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['title', 'type', 'content', 'is_read']);
+    }
+
+    public function test_update_notification_title_only_preserves_existing_content(): void
+    {
+        $user = User::factory()->create(['role' => 'student', 'status' => 'active']);
+        $broadcast = $this->createBroadcastForUser($user, [
+            'content' => 'Nội dung gốc.',
+        ]);
+
+        $this->putJson("/api/admin/notifications/{$broadcast->id}", [
+            'title' => 'Tiêu đề mới',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Tiêu đề mới')
+            ->assertJsonPath('data.content', 'Nội dung gốc.');
+
+        $this->assertDatabaseHas('notifications', [
+            'broadcast_id' => $broadcast->id,
+            'title' => 'Tiêu đề mới',
+            'content' => 'Nội dung gốc.',
+        ]);
+    }
+
     public function test_notifications_are_deleted_when_their_user_is_deleted(): void
     {
         $user = User::factory()->create(['role' => 'student', 'status' => 'active']);
@@ -338,6 +449,17 @@ class NotificationManagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('affected', 1)
             ->assertJsonPath('unread_count', 0);
+    }
+
+    public function test_header_bell_rejects_invalid_recipient_and_limit_values(): void
+    {
+        $this->getJson('/api/notifications?user_id=999999&limit=51')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['user_id', 'limit']);
+
+        $this->patchJson('/api/notifications/999999/read', ['user_id' => 999999])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['user_id']);
     }
 
     /**
