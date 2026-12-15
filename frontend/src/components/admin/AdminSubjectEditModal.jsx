@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
-import '../../pages/admin/admin-subject-edit.css';
+import { extractApiErrorMessage } from '../../services/apiClient';
+import { userService } from '../../services/userService';
+import '../../pages/admin/subjects/admin-subject-edit.css';
 
 export default function AdminSubjectEditModal({
   isOpen,
@@ -7,45 +9,71 @@ export default function AdminSubjectEditModal({
   subject,
   onSave,
 }) {
-  const [formData, setFormData] = useState({
-    name: 'Học máy',
-    code: 'IT4043',
-    teacher: 'TS. Nguyễn Hoàng Nam',
-    teacherInitials: 'NN',
-    description:
-      'Môn học trang bị cho sinh viên kiến thức nền tảng về học máy bao gồm học có giám sát, học không giám sát, xử lý dữ liệu và xây dựng mô hình dự báo với Python.',
-  });
+  const [owners, setOwners] = useState([]);
+  const [ownersLoading, setOwnersLoading] = useState(true);
+  const [ownersError, setOwnersError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [formData, setFormData] = useState(() => ({
+    name: subject?.name || '',
+    code: subject?.code || '',
+    created_by: subject?.created_by ? String(subject.created_by) : '',
+    description: subject?.description || '',
+  }));
 
   useEffect(() => {
-    if (subject) {
-      setFormData({
-        name: subject.name || 'Học máy',
-        code: subject.code || 'IT4043',
-        teacher: subject.teacher || 'TS. Nguyễn Hoàng Nam',
-        teacherInitials: subject.avatarInitials || 'NN',
-        description:
-          subject.description ||
-          'Môn học trang bị cho sinh viên kiến thức nền tảng về học máy bao gồm học có giám sát, học không giám sát, xử lý dữ liệu và xây dựng mô hình dự báo với Python.',
+    let isMounted = true;
+    userService.getUsers({ per_page: 100 })
+      .then(({ users }) => {
+        if (isMounted) {
+          setOwners(users);
+          setOwnersError('');
+        }
+      })
+      .catch((error) => {
+        if (isMounted) {
+          setOwnersError(extractApiErrorMessage(error, 'Không thể tải danh sách người sở hữu.'));
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setOwnersLoading(false);
+        }
       });
-    }
-  }, [subject]);
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.name.trim() || !formData.code.trim()) {
-      alert('Vui lòng nhập đầy đủ tên môn học và mã học phần.');
+    if (!formData.name.trim() || !formData.code.trim() || !formData.created_by) {
+      setSaveError('Vui lòng nhập tên, mã môn học và chọn người sở hữu.');
       return;
     }
-    if (onSave) {
-      onSave(formData);
+
+    const owner = owners.find((user) => String(user.id) === String(formData.created_by));
+    setSaveError('');
+    setIsSaving(true);
+    try {
+      await onSave({
+        ...formData,
+        created_by: Number(formData.created_by),
+        owner: owner?.name || '',
+      });
+      onClose();
+    } catch (error) {
+      setSaveError(extractApiErrorMessage(error, 'Không thể lưu môn học.'));
+    } finally {
+      setIsSaving(false);
     }
-    onClose();
   };
 
   return (
-    <div className="edit-subject-overlay" onClick={onClose}>
+    <div className="edit-subject-overlay" onClick={() => !isSaving && onClose()}>
       <div
         className="edit-subject-card"
         onClick={(e) => e.stopPropagation()}
@@ -55,11 +83,12 @@ export default function AdminSubjectEditModal({
 
         {/* 1. Header (36px) */}
         <div className="edit-subject-header">
-          <h2 className="edit-subject-title">Chỉnh sửa môn học</h2>
+          <h2 className="edit-subject-title">Chỉnh sửa môn học trong ngân hàng câu hỏi</h2>
           <button
             type="button"
             className="btn-close-edit-subject"
             onClick={onClose}
+            disabled={isSaving}
             title="Đóng cửa sổ"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
@@ -71,7 +100,7 @@ export default function AdminSubjectEditModal({
 
         {/* 2. Form Grid (706x304px) */}
         <form onSubmit={handleSubmit} className="edit-subject-form">
-          {/* Row 1: Tên môn học (462.67px) & Mã học phần (219.33px) */}
+          {/* Tên môn học và mã học phần */}
           <div className="edit-subject-row-1">
             {/* Tên môn học */}
             <div className="edit-subject-field">
@@ -86,9 +115,9 @@ export default function AdminSubjectEditModal({
               />
             </div>
 
-            {/* Mã học phần */}
+            {/* Mã môn học */}
             <div className="edit-subject-field">
-              <label className="edit-subject-label">Mã học phần</label>
+              <label className="edit-subject-label">Mã môn học</label>
               <input
                 type="text"
                 className="edit-subject-input code-input"
@@ -100,22 +129,31 @@ export default function AdminSubjectEditModal({
             </div>
           </div>
 
-          {/* Row 2: Giảng viên phụ trách */}
+          {/* Người sở hữu */}
           <div className="edit-subject-field">
-            <label className="edit-subject-label">Trưởng bộ môn / Giảng viên phụ trách</label>
-            <div className="edit-subject-teacher-box">
-              <div className="edit-subject-teacher-avatar">
-                {formData.teacherInitials}
-              </div>
-              <span className="edit-subject-teacher-name">
-                {formData.teacher}
-              </span>
-            </div>
+            <label className="edit-subject-label">Người sở hữu</label>
+            <select
+              className="edit-subject-input"
+              value={formData.created_by}
+              onChange={(e) => setFormData({ ...formData, created_by: e.target.value })}
+              required
+              disabled={ownersLoading || owners.length === 0}
+            >
+              <option value="">
+                {ownersLoading ? 'Đang tải người dùng...' : 'Chọn người sở hữu'}
+              </option>
+              {owners.map((owner) => (
+                <option key={owner.id} value={owner.id}>
+                  {owner.name} ({owner.email})
+                </option>
+              ))}
+            </select>
+            {ownersError && <span className="subject-owner-error">{ownersError}</span>}
           </div>
 
-          {/* Row 3: Mô tả môn học */}
+          {/* Mô tả */}
           <div className="edit-subject-field">
-            <label className="edit-subject-label">Mô tả môn học</label>
+            <label className="edit-subject-label">Mô tả</label>
             <textarea
               className="edit-subject-textarea"
               value={formData.description}
@@ -124,6 +162,7 @@ export default function AdminSubjectEditModal({
               rows={3}
             />
           </div>
+          {saveError && <span className="subject-owner-error">{saveError}</span>}
 
           {/* 3. Footer Buttons */}
           <div className="edit-subject-footer">
@@ -131,17 +170,19 @@ export default function AdminSubjectEditModal({
               type="button"
               className="btn-edit-subject-cancel"
               onClick={onClose}
+              disabled={isSaving}
             >
               Hủy
             </button>
             <button
               type="submit"
               className="btn-edit-subject-save"
+              disabled={isSaving || ownersLoading}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <polyline points="20 6 9 17 4 12" />
               </svg>
-              <span>Lưu thay đổi</span>
+              <span>{isSaving ? 'Đang lưu...' : 'Lưu thay đổi'}</span>
             </button>
           </div>
         </form>

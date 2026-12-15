@@ -23,4 +23,14 @@ class AnswerFactory extends Factory
             'order' => fake()->numberBetween(1, 4),
         ];
     }
+
+    /**
+     * Mark this answer choice as the correct option.
+     */
+    public function correct(): static
+    {
+        return $this->state(fn () => [
+            'is_correct' => true,
+        ]);
+    }
 }

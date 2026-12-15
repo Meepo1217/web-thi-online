@@ -46,4 +46,100 @@ class ExamSessionFactory extends Factory
             'status' => ExamSessionStatus::Ended->value,
         ];
     }
+
+    /**
+     * Configure the session as a draft (hidden from students).
+     */
+    public function draft(): static
+    {
+        return $this->state(fn () => [
+            'status' => 'draft',
+        ]);
+    }
+
+    /**
+     * Configure the session as private (hidden from public student listings).
+     */
+    public function privateSession(): static
+    {
+        return $this->state(fn () => [
+            'visibility' => 'private',
+        ]);
+    }
+
+    /**
+     * Configure the session as published and currently open.
+     */
+    public function ongoing(): static
+    {
+        return $this->state(fn () => [
+            'visibility' => 'public',
+            'access_code' => null,
+            'status' => 'published',
+            'start_time' => now()->subHours(2),
+            'end_time' => now()->addHours(4),
+        ]);
+    }
+
+    /**
+     * Configure the session as published and scheduled in the future.
+     */
+    public function upcoming(): static
+    {
+        return $this->state(fn () => [
+            'visibility' => 'public',
+            'access_code' => null,
+            'status' => 'published',
+            'start_time' => now()->addDays(2),
+            'end_time' => now()->addDays(3),
+        ]);
+    }
+
+    /**
+     * Configure the session window as already ended in the past.
+     */
+    public function expiredWindow(): static
+    {
+        return $this->state(fn () => [
+            'visibility' => 'public',
+            'access_code' => null,
+            'status' => 'published',
+            'start_time' => now()->subDays(5),
+            'end_time' => now()->subDays(2),
+        ]);
+    }
+
+    /**
+     * Configure the session as explicitly closed.
+     */
+    public function closed(): static
+    {
+        return $this->state(fn () => [
+            'visibility' => 'public',
+            'access_code' => null,
+            'status' => 'closed',
+        ]);
+    }
+
+    /**
+     * Configure the session as a practice (trial) room.
+     */
+    public function practice(int $maxAttempts = 10): static
+    {
+        return $this->state(fn () => [
+            'session_type' => 'practice',
+            'max_attempts' => $maxAttempts,
+        ]);
+    }
+
+    /**
+     * Configure the session as an official exam room with strict attempt limits.
+     */
+    public function official(int $maxAttempts = 1): static
+    {
+        return $this->state(fn () => [
+            'session_type' => 'official',
+            'max_attempts' => $maxAttempts,
+        ]);
+    }
 }

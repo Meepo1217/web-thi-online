@@ -1,124 +1,151 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { studentExamApi } from '../../services/apiClient'
+import { buildExamViewModel, resolveExamActionLabel } from './examViewModel'
 import './pages.css'
 
+const PAGE_SIZE = 6
+
+const MAIN_FILTERS = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'ongoing', label: 'Kỳ thi đang diễn ra' },
+  { key: 'upcoming', label: 'Kỳ thi sắp tới' },
+  { key: 'trial', label: 'Bài thi thử' },
+  { key: 'completed', label: 'Đã hoàn thành' },
+]
+
+const SUB_FILTERS = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'open', label: 'Đang mở' },
+  { key: 'upcoming', label: 'Sắp tới' },
+]
+
+function buildPageNumbers(currentPage, lastPage) {
+  if (lastPage <= 5) {
+    return Array.from({ length: lastPage }, (_, index) => index + 1)
+  }
+
+  const pages = new Set([1, lastPage, currentPage - 1, currentPage, currentPage + 1])
+  const sorted = [...pages].filter((page) => page >= 1 && page <= lastPage).sort((a, b) => a - b)
+  const result = []
+
+  sorted.forEach((page, index) => {
+    if (index > 0 && page - sorted[index - 1] > 1) {
+      result.push('ellipsis-' + page)
+    }
+    result.push(page)
+  })
+
+  return result
+}
+
 export default function StudentDashboardPage({ onSelectExam }) {
-  // Trạng thái tìm kiếm & lọc
-  const [searchKeyword, setSearchKeyword] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [appliedSearch, setAppliedSearch] = useState('')
   const [activeFilterTag, setActiveFilterTag] = useState('all')
   const [activeSubFilter, setActiveSubFilter] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
 
-  // Danh sách 6 đề thi chuẩn Figma
-  const examCards = [
-    {
-      id: 'HA6',
-      department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-      room: 'HA6',
-      roomClass: '',
-      statusTime: 'BẮT ĐẦU: 08:00',
-      shift: 'CA 1',
-      title: 'Lập trình ứng dụng Web với PHP & Laravel',
-      date: '12/11/2026',
-      duration: '60 phút',
-      questions: '40 câu',
-      mode: 'Trực tuyến',
-      school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-      category: 'ongoing'
-    },
-    {
-      id: 'DANG',
-      department: 'KHOA LÝ LUẬN CHÍNH TRỊ',
-      room: 'LỊCH SỬ ĐẢNG',
-      roomClass: 'font-md',
-      statusTime: 'BẮT ĐẦU: 13:30',
-      shift: 'CA 2',
-      title: 'Lịch sử Đảng Cộng sản Việt Nam',
-      date: '15/11/2026',
-      duration: '45 phút',
-      questions: '50 câu',
-      mode: 'Trực tuyến',
-      school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-      category: 'upcoming'
-    },
-    {
-      id: 'HA5',
-      department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-      room: 'HA5 - P.302',
-      roomClass: '',
-      statusTime: '09:30 - 11:00',
-      shift: 'CA 3',
-      title: 'Cơ sở dữ liệu nâng cao & Hệ quản trị SQL',
-      date: '18/11/2026',
-      duration: '90 phút',
-      questions: '40 câu',
-      mode: 'Trực tuyến',
-      school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-      category: 'upcoming'
-    },
-    {
-      id: 'HA4',
-      department: 'KHOA ĐIỆN - ĐIỆN TỬ',
-      room: 'HA4',
-      roomClass: '',
-      statusTime: 'BẮT ĐẦU: 07:30',
-      shift: 'CA 1',
-      title: 'Kỹ thuật số và Vi xử lý chuyên ngành',
-      date: '20/11/2026',
-      duration: '60 phút',
-      questions: '35 câu',
-      mode: 'Trực tuyến',
-      school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-      category: 'upcoming'
-    },
-    {
-      id: 'TIN4',
-      department: 'KHOA TIẾNG ANH & NGOẠI NGỮ',
-      room: 'TIN 4',
-      roomClass: '',
-      statusTime: 'BẮT ĐẦU: 15:00',
-      shift: 'CA 4',
-      title: 'Tiếng Anh chuyên ngành Công nghệ thông tin 2',
-      date: '22/11/2026',
-      duration: '60 phút',
-      questions: '50 câu',
-      mode: 'Trực tuyến',
-      school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-      category: 'trial'
-    },
-    {
-      id: 'HA3',
-      department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-      room: 'HA3',
-      roomClass: '',
-      statusTime: 'BẮT ĐẦU: 10:15',
-      shift: 'CA 2',
-      title: 'Cấu trúc dữ liệu và Giải thuật ứng dụng',
-      date: '25/11/2026',
-      duration: '75 phút',
-      questions: '40 câu',
-      mode: 'Trực tuyến',
-      school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
-      category: 'completed'
+  const [exams, setExams] = useState([])
+  const [pagination, setPagination] = useState({ current_page: 1, last_page: 1, total: 0, from: 0, to: 0 })
+  const [isLoading, setIsLoading] = useState(true)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [reloadToken, setReloadToken] = useState(0)
+
+  const searchInputRef = useRef(null)
+
+  useEffect(() => {
+    let isCancelled = false
+
+    studentExamApi
+      .list({
+        search: appliedSearch,
+        filter: activeFilterTag,
+        availability: activeSubFilter,
+        page: currentPage,
+        perPage: PAGE_SIZE,
+      })
+      .then((res) => {
+        if (isCancelled) return
+        setExams((res?.data?.exams || []).map(buildExamViewModel))
+        setPagination(res?.data?.pagination || { current_page: 1, last_page: 1, total: 0, from: 0, to: 0 })
+        setErrorMessage('')
+      })
+      .catch((err) => {
+        if (isCancelled) return
+        setExams([])
+        setErrorMessage(err?.message || 'Không thể tải danh sách bài thi.')
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoading(false)
+      })
+
+    return () => {
+      isCancelled = true
     }
-  ]
+  }, [appliedSearch, activeFilterTag, activeSubFilter, currentPage, reloadToken])
 
-  const filteredCards = examCards.filter((card) => {
-    const matchSearch =
-      card.title.toLowerCase().includes(searchKeyword.toLowerCase()) ||
-      card.room.toLowerCase().includes(searchKeyword.toLowerCase()) ||
-      card.department.toLowerCase().includes(searchKeyword.toLowerCase())
+  useEffect(() => {
+    const handleShortcut = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        searchInputRef.current?.focus()
+      }
+    }
 
-    if (activeFilterTag === 'ongoing') return matchSearch && card.category === 'ongoing'
-    if (activeFilterTag === 'upcoming') return matchSearch && card.category === 'upcoming'
-    if (activeFilterTag === 'trial') return matchSearch && card.category === 'trial'
-    if (activeFilterTag === 'completed') return matchSearch && card.category === 'completed'
-    return matchSearch
-  })
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [])
+
+  const beginLoading = useCallback(() => {
+    setIsLoading(true)
+    setErrorMessage('')
+  }, [])
+
+  const handleSearchSubmit = (event) => {
+    event?.preventDefault()
+    beginLoading()
+    setAppliedSearch(searchInput.trim())
+    setCurrentPage(1)
+    setReloadToken((value) => value + 1)
+  }
+
+  const handleChangeMainFilter = (key) => {
+    if (key === activeFilterTag) return
+    beginLoading()
+    setActiveFilterTag(key)
+    setCurrentPage(1)
+  }
+
+  const handleChangeSubFilter = (key) => {
+    if (key === activeSubFilter) return
+    beginLoading()
+    setActiveSubFilter(key)
+    setCurrentPage(1)
+  }
+
+  const handleChangePage = (page) => {
+    const target = Math.min(Math.max(1, page), pagination.last_page || 1)
+    if (target === currentPage) return
+    beginLoading()
+    setCurrentPage(target)
+  }
+
+  const handleRefresh = () => {
+    beginLoading()
+    setSearchInput('')
+    setAppliedSearch('')
+    setActiveFilterTag('all')
+    setActiveSubFilter('all')
+    setCurrentPage(1)
+    setReloadToken((value) => value + 1)
+  }
+
+  const pageNumbers = buildPageNumbers(pagination.current_page || 1, pagination.last_page || 1)
 
   return (
     <main className="dashboard-content-canvas">
       <div className="dashboard-container-960">
-        
+
         {/* Khối Tìm Kiếm & Bộ Lọc Nhanh */}
         <section className="exam-search-box-card">
           <div className="exam-search-heading-block">
@@ -128,17 +155,18 @@ export default function StudentDashboardPage({ onSelectExam }) {
             </p>
           </div>
 
-          <div className="search-controls-row">
+          <form className="search-controls-row" onSubmit={handleSearchSubmit}>
             <div className="search-input-wrapper">
               <svg className="search-leading-icon" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
               <input
+                ref={searchInputRef}
                 type="text"
                 className="search-input-field"
                 placeholder="Tìm kiếm bài thi, môn học, giáo viên hoặc mã đề..."
-                value={searchKeyword}
-                onChange={(e) => setSearchKeyword(e.target.value)}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
               />
               <div className="search-kbd-badge">
                 <span>Ctrl</span>
@@ -147,13 +175,13 @@ export default function StudentDashboardPage({ onSelectExam }) {
               </div>
             </div>
 
-            <button className="btn-search-primary">
+            <button type="submit" className="btn-search-primary">
               <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
               <span>Tìm kiếm</span>
             </button>
-          </div>
+          </form>
 
           <div className="filter-tags-row">
             <div className="filter-tags-label">
@@ -163,36 +191,16 @@ export default function StudentDashboardPage({ onSelectExam }) {
               <span>Bộ lọc:</span>
             </div>
 
-            <button 
-              className={`filter-tag-pill ${activeFilterTag === 'all' ? 'active' : ''}`}
-              onClick={() => setActiveFilterTag('all')}
-            >
-              Tất cả
-            </button>
-            <button 
-              className={`filter-tag-pill ${activeFilterTag === 'ongoing' ? 'active' : ''}`}
-              onClick={() => setActiveFilterTag('ongoing')}
-            >
-              Kỳ thi đang diễn ra
-            </button>
-            <button 
-              className={`filter-tag-pill ${activeFilterTag === 'upcoming' ? 'active' : ''}`}
-              onClick={() => setActiveFilterTag('upcoming')}
-            >
-              Kỳ thi sắp tới
-            </button>
-            <button 
-              className={`filter-tag-pill ${activeFilterTag === 'trial' ? 'active' : ''}`}
-              onClick={() => setActiveFilterTag('trial')}
-            >
-              Bài thi thử
-            </button>
-            <button 
-              className={`filter-tag-pill ${activeFilterTag === 'completed' ? 'active' : ''}`}
-              onClick={() => setActiveFilterTag('completed')}
-            >
-              Đã hoàn thành
-            </button>
+            {MAIN_FILTERS.map((filter) => (
+              <button
+                key={filter.key}
+                type="button"
+                className={`filter-tag-pill ${activeFilterTag === filter.key ? 'active' : ''}`}
+                onClick={() => handleChangeMainFilter(filter.key)}
+              >
+                {filter.label}
+              </button>
+            ))}
           </div>
         </section>
 
@@ -207,159 +215,155 @@ export default function StudentDashboardPage({ onSelectExam }) {
                 <h2 className="section-h2-title">Bài thi khả dụng</h2>
               </div>
 
-              <button 
-                className="btn-refresh-sm"
-                onClick={() => { setSearchKeyword(''); setActiveFilterTag('all') }}
-              >
+              <button type="button" className="btn-refresh-sm" onClick={handleRefresh}>
                 Làm mới
               </button>
             </div>
 
             <div className="section-filter-btns-row">
-              <button 
-                className={`filter-btn-pill-sm ${activeSubFilter === 'all' ? 'active' : ''}`}
-                onClick={() => setActiveSubFilter('all')}
-              >
-                Tất cả
-              </button>
-              <button 
-                className={`filter-btn-pill-sm ${activeSubFilter === 'open' ? 'active' : ''}`}
-                onClick={() => setActiveSubFilter('open')}
-              >
-                Đang mở
-              </button>
-              <button 
-                className={`filter-btn-pill-sm ${activeSubFilter === 'upcoming' ? 'active' : ''}`}
-                onClick={() => setActiveSubFilter('upcoming')}
-              >
-                Sắp tới
-              </button>
+              {SUB_FILTERS.map((filter) => (
+                <button
+                  key={filter.key}
+                  type="button"
+                  className={`filter-btn-pill-sm ${activeSubFilter === filter.key ? 'active' : ''}`}
+                  onClick={() => handleChangeSubFilter(filter.key)}
+                >
+                  {filter.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Lưới 6 Thẻ Bài Thi */}
-          <div className="exams-cards-grid">
-            {filteredCards.map((card) => (
-              <article key={card.id} className="exam-figma-card">
-                <div className="card-header-top">
-                  <div className="card-department-title">{card.department}</div>
-                  <div className={`card-room-badge ${card.roomClass}`}>{card.room}</div>
-                  <div className="card-status-time">{card.statusTime}</div>
-                  <div className="card-shift-text">{card.shift}</div>
-                </div>
+          {errorMessage && (
+            <div className="exams-state-box error">
+              <span>{errorMessage}</span>
+              <button type="button" className="btn-refresh-sm" onClick={handleRefresh}>
+                Thử lại
+              </button>
+            </div>
+          )}
 
-                <div className="card-body-content">
-                  <h3 className="card-exam-name">{card.title}</h3>
+          {!errorMessage && isLoading && exams.length === 0 && (
+            <div className="exams-state-box">Đang tải danh sách bài thi...</div>
+          )}
 
-                  <div className="card-meta-line">
-                    <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                    <span>{card.date}</span>
+          {!errorMessage && !isLoading && exams.length === 0 && (
+            <div className="exams-state-box">Không tìm thấy bài thi nào phù hợp với bộ lọc hiện tại.</div>
+          )}
+
+          {/* Lưới Thẻ Bài Thi */}
+          {exams.length > 0 && (
+            <div className="exams-cards-grid" style={{ opacity: isLoading ? 0.6 : 1 }}>
+              {exams.map((card) => (
+                <article key={card.id} className="exam-figma-card">
+                  <div className="card-header-top">
+                    <div className="card-department-title">{card.department}</div>
+                    <div className={`card-room-badge ${card.roomClass}`}>{card.room}</div>
+                    <div className="card-status-time">{card.statusTime}</div>
+                    <div className="card-shift-text">{card.shift}</div>
                   </div>
 
-                  <div className="card-meta-dual-row">
-                    <div className="card-meta-subitem">
-                      <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="#D97706">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  <div className="card-body-content">
+                    <h3 className="card-exam-name">{card.title}</h3>
+
+                    <div className="card-meta-line">
+                      <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                       </svg>
-                      <span>{card.duration}</span>
+                      <span>{card.date}</span>
                     </div>
 
-                    <div className="card-meta-subitem">
-                      <svg width="10" height="10" fill="none" viewBox="0 0 24 24" stroke="#0051D5">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                      </svg>
-                      <span>{card.questions}</span>
+                    <div className="card-meta-dual-row">
+                      <div className="card-meta-subitem">
+                        <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="#D97706">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <span>{card.duration}</span>
+                      </div>
+
+                      <div className="card-meta-subitem">
+                        <svg width="10" height="10" fill="none" viewBox="0 0 24 24" stroke="#0051D5">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                        </svg>
+                        <span>{card.questions}</span>
+                      </div>
+                    </div>
+
+                    <div className="card-divider-school">
+                      <div className="school-tag-row">
+                        <div className="school-check-badge">✓</div>
+                        <span className="school-status-text">{card.mode} • {card.status}</span>
+                      </div>
+                      <span className="school-name-text">{card.school}</span>
+                    </div>
+
+                    <div className="card-action-btn-wrap">
+                      <button
+                        type="button"
+                        className="btn-card-action"
+                        onClick={() => onSelectExam && onSelectExam(card)}
+                      >
+                        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
+                        </svg>
+                        <span>{resolveExamActionLabel(card)}</span>
+                      </button>
                     </div>
                   </div>
-
-                  <div className="card-divider-school">
-                    <div className="school-tag-row">
-                      <div className="school-check-badge">✓</div>
-                      <span className="school-status-text">{card.mode}</span>
-                    </div>
-                    <span className="school-name-text">{card.school}</span>
-                  </div>
-
-                  <div className="card-action-btn-wrap">
-                    <button 
-                      className="btn-card-action"
-                      onClick={() => {
-                        if (onSelectExam) {
-                          onSelectExam(card)
-                        } else {
-                          alert(`Đang vào phòng thi: ${card.title} (${card.room})`)
-                        }
-                      }}
-                    >
-                      <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
-                      </svg>
-                      <span>Vào phòng thi</span>
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
+                </article>
+              ))}
+            </div>
+          )}
 
           {/* Thanh Phân Trang */}
-          <div className="bottom-pagination-row">
-            <div className="pagination-info-text">
-              Hiển thị <strong>1 - 6</strong> trong tổng số <strong>24</strong> bài thi
+          {pagination.total > 0 && (
+            <div className="bottom-pagination-row">
+              <div className="pagination-info-text">
+                Hiển thị <strong>{pagination.from} - {pagination.to}</strong> trong tổng số <strong>{pagination.total}</strong> bài thi
+              </div>
+
+              <div className="pagination-buttons-group">
+                <button
+                  type="button"
+                  className="btn-page-nav"
+                  disabled={pagination.current_page <= 1}
+                  onClick={() => handleChangePage(pagination.current_page - 1)}
+                >
+                  <svg width="5" height="8" viewBox="0 0 5 8" fill="none" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M4 1L1 4l3 3" />
+                  </svg>
+                  <span>Trước</span>
+                </button>
+
+                {pageNumbers.map((page) =>
+                  typeof page === 'number' ? (
+                    <button
+                      key={page}
+                      type="button"
+                      className={`btn-page-number ${pagination.current_page === page ? 'active' : ''}`}
+                      onClick={() => handleChangePage(page)}
+                    >
+                      {page}
+                    </button>
+                  ) : (
+                    <span key={page} className="pagination-ellipsis">...</span>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  className="btn-page-nav"
+                  disabled={pagination.current_page >= pagination.last_page}
+                  onClick={() => handleChangePage(pagination.current_page + 1)}
+                >
+                  <span>Sau</span>
+                  <svg width="5" height="8" viewBox="0 0 5 8" fill="none" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M1 1l3 3-3 3" />
+                  </svg>
+                </button>
+              </div>
             </div>
-
-            <div className="pagination-buttons-group">
-              <button 
-                className="btn-page-nav"
-                onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-              >
-                <svg width="5" height="8" viewBox="0 0 5 8" fill="none" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M4 1L1 4l3 3" />
-                </svg>
-                <span>Trước</span>
-              </button>
-
-              <button 
-                className={`btn-page-number ${currentPage === 1 ? 'active' : ''}`}
-                onClick={() => setCurrentPage(1)}
-              >
-                1
-              </button>
-              <button 
-                className={`btn-page-number ${currentPage === 2 ? 'active' : ''}`}
-                onClick={() => setCurrentPage(2)}
-              >
-                2
-              </button>
-              <button 
-                className={`btn-page-number ${currentPage === 3 ? 'active' : ''}`}
-                onClick={() => setCurrentPage(3)}
-              >
-                3
-              </button>
-
-              <span className="pagination-ellipsis">...</span>
-
-              <button 
-                className={`btn-page-number ${currentPage === 6 ? 'active' : ''}`}
-                onClick={() => setCurrentPage(6)}
-              >
-                6
-              </button>
-
-              <button 
-                className="btn-page-nav"
-                onClick={() => setCurrentPage(Math.min(6, currentPage + 1))}
-              >
-                <span>Sau</span>
-                <svg width="5" height="8" viewBox="0 0 5 8" fill="none" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M1 1l3 3-3 3" />
-                </svg>
-              </button>
-            </div>
-          </div>
+          )}
 
         </div>
 
@@ -367,4 +371,3 @@ export default function StudentDashboardPage({ onSelectExam }) {
     </main>
   )
 }
-

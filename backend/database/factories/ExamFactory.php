@@ -32,4 +32,14 @@ class ExamFactory extends Factory
             'created_by' => User::factory(),
         ];
     }
+
+    /**
+     * Configure the exam template as a draft.
+     */
+    public function draft(): static
+    {
+        return $this->state(fn () => [
+            'status' => ExamStatus::Draft->value,
+        ]);
+    }
 }

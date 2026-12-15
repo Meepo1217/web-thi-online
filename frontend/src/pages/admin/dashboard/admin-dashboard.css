@@ -1,0 +1,867 @@
+/* ==========================================================================
+   admin-dashboard.css - Giao diện Thống kê hệ thống (Admin Dashboard)
+   Chuẩn pixel-perfect Figma Auto Layout (1280px container, 992px main content)
+   ========================================================================== */
+
+.admin-dashboard-container {
+  padding: 40px 40px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 1280px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1024px) {
+  .admin-dashboard-container {
+    padding: 24px 20px 40px;
+    gap: 20px;
+  }
+}
+
+/* ==========================================================================
+   1. Dashboard Page Header & Action Buttons
+   ========================================================================== */
+.admin-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.admin-page-header__left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-page-header__title {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 44px;
+  letter-spacing: -0.9px;
+  color: #0B1C30;
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  .admin-page-header__title {
+    font-size: 30px;
+    line-height: 38px;
+  }
+}
+
+.admin-page-header__subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: #64748B;
+}
+
+.admin-page-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.admin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  border: 1px solid transparent;
+  text-decoration: none;
+}
+
+.admin-btn-secondary {
+  background: #FFFFFF;
+  border-color: #E5EEFF;
+  color: #0B1C30;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.admin-btn-secondary:hover {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+}
+
+.admin-btn-primary {
+  background: #0051D5;
+  color: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 81, 213, 0.3);
+}
+
+.admin-btn-primary:hover {
+  background: #0043b3;
+}
+
+/* ==========================================================================
+   2. KPI Stat Cards (4 Cards Grid)
+   ========================================================================== */
+.admin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  width: 100%;
+}
+
+@media (max-width: 1120px) {
+  .admin-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-kpi-card {
+  position: relative;
+  overflow: hidden;
+  background: #FFFFFF;
+  border: 1px solid #E5EEFF;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  border-radius: 8px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 193px;
+  box-sizing: border-box;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.admin-kpi-card__glow {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  right: -23px;
+  bottom: -23px;
+  background: rgba(49, 107, 243, 0.05);
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.admin-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 81, 213, 0.08);
+  border-color: #BFDBFE;
+}
+
+.admin-kpi-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.admin-kpi-card__title {
+  font-size: 12px;
+  font-weight: 500;
+  color: #45464D;
+  margin: 0;
+}
+
+.admin-kpi-card__icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-kpi-card__icon-box.blue {
+  background: #EFF6FF;
+  color: #0051D5;
+}
+
+.admin-kpi-card__icon-box.green {
+  background: #F0FDF4;
+  color: #16A34A;
+}
+
+.admin-kpi-card__icon-box.purple {
+  background: #FAF5FF;
+  color: #9333EA;
+}
+
+.admin-kpi-card__icon-box.amber {
+  background: #FFFBEB;
+  color: #D97706;
+}
+
+.admin-kpi-card__middle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+.admin-kpi-card__value {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 44px;
+  color: #0B1C30;
+  letter-spacing: -0.72px;
+}
+
+.admin-kpi-card__unit {
+  font-size: 11px;
+  font-weight: 500;
+  color: #45464D;
+}
+
+.admin-kpi-card__bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.admin-kpi-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.admin-kpi-badge.positive {
+  background: #ECFDF5;
+  color: #059669;
+}
+
+.admin-kpi-badge.negative {
+  background: #FEF2F2;
+  color: #DC2626;
+}
+
+.admin-kpi-card__subtext {
+  font-size: 11px;
+  color: #45464D;
+}
+
+/* ==========================================================================
+   3. Monthly Traffic Statistics Chart Card (912px x 549px)
+   ========================================================================== */
+.admin-card {
+  background: #FFFFFF;
+  border: 1px solid #E5EEFF;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  padding: 24px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #E5EEFF;
+}
+
+.admin-card__title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.admin-card__title {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: #0B1C30;
+  margin: 0;
+  letter-spacing: -0.3px;
+}
+
+.admin-card__subtitle {
+  font-size: 12.5px;
+  color: #64748B;
+  margin: 0;
+}
+
+.admin-card__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 151px;
+  height: 42px;
+  padding: 4px 10px;
+  border: 1px solid #E5EEFF;
+  border-radius: 4px;
+  color: #45464D;
+  box-sizing: border-box;
+}
+
+.admin-select {
+  height: 32px;
+  min-width: 0;
+  flex: 1;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  appearance: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0B1C30;
+  cursor: pointer;
+  outline: none;
+}
+
+.admin-select:focus {
+  border-color: #0051D5;
+}
+
+/* 3 Mini Sub-Cards inside Chart Card */
+.admin-chart-subcards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  padding: 4px 0;
+}
+
+@media (max-width: 860px) {
+  .admin-chart-subcards {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-chart-subcard {
+  background: rgba(239, 244, 255, 0.7);
+  border: 1px solid #E5EEFF;
+  border-radius: 8px;
+  min-height: 78px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-chart-subcard__content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.admin-chart-subcard__label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  color: #45464D;
+}
+
+.admin-chart-subcard__value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.admin-chart-subcard__value {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+  color: #0B1C30;
+}
+
+.admin-chart-subcard__unit {
+  font-size: 11px;
+  font-weight: 600;
+  color: #45464D;
+}
+
+.admin-chart-subcard__value.blue-text {
+  color: #0051D5;
+}
+
+.admin-chart-subcard__icon {
+  display: inline-flex;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.admin-chart-subcard__icon.blue,
+.admin-chart-subcard__icon.slate {
+  color: #0051D5;
+  background: #E5EEFF;
+}
+
+.admin-chart-subcard__icon.green {
+  color: #047857;
+  background: #ECFDF5;
+}
+
+/* 12-Month SVG Bar & Line Chart */
+.admin-chart-area {
+  position: relative;
+  width: 100%;
+  height: 330px;
+  padding: 16px 0 8px;
+}
+
+.admin-chart-svg {
+  display: block;
+  width: 100%;
+  height: 279px;
+  overflow: visible;
+}
+
+.chart-grid-line {
+  stroke: #F1F5F9;
+  stroke-dasharray: 4 4;
+  stroke-width: 1;
+}
+
+.chart-axis-label {
+  font-size: 11px;
+  fill: #94A3B8;
+  font-family: 'Inter', sans-serif;
+}
+
+.chart-bar {
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.chart-bar:hover {
+  opacity: 0.85;
+  filter: drop-shadow(0 4px 6px rgba(0, 81, 213, 0.3));
+}
+
+.chart-line {
+  fill: none;
+  stroke: #0051D5;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chart-area-fill {
+  fill: url(#blueGradient);
+  opacity: 0.25;
+}
+
+.chart-dot {
+  fill: #FFFFFF;
+  stroke: #0051D5;
+  stroke-width: 2.5;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.chart-dot:hover {
+  r: 6;
+  fill: #0051D5;
+  stroke: #FFFFFF;
+}
+
+.chart-tooltip-box {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  background: #0B1C30;
+  color: #FFFFFF;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding-top: 12px;
+  border-top: 1px solid #E5EEFF;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.44px;
+  color: #45464D;
+}
+
+.admin-chart-legend__items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.admin-chart-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-chart-legend__bar-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: #316BF3;
+}
+
+.admin-chart-legend__line-swatch {
+  width: 16px;
+  height: 2px;
+  background: #1D4ED8;
+}
+
+.admin-chart-legend__meta {
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   4. Recent Online Exams Table Card (912px x 680.5px)
+   ========================================================================== */
+.admin-table-card {
+  padding: 24px;
+  gap: 0;
+}
+
+.admin-table-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.admin-table-header__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-badge-count {
+  background: rgba(49, 107, 243, 0.15);
+  color: #0051D5;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.44px;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+.admin-btn-table-secondary {
+  height: 36px;
+  background: #EFF4FF;
+  border-color: #E5EEFF;
+  color: #0B1C30;
+}
+
+.admin-btn-table-secondary:hover {
+  background: #E5EEFF;
+}
+
+.admin-btn-table-primary {
+  height: 36px;
+  background: #316BF3;
+  color: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.admin-btn-table-primary:hover {
+  background: #2558D9;
+}
+
+.admin-table-container {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  min-width: 908px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+  font-family: Inter, sans-serif;
+}
+
+.admin-table th {
+  background: rgba(239, 244, 255, 0.7);
+  padding: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.24px;
+  color: #45464D;
+  border-bottom: 1px solid #E5EEFF;
+  white-space: nowrap;
+}
+
+.admin-table td {
+  padding: 23.5px 16px;
+  border-bottom: 1px solid #E5EEFF;
+  vertical-align: middle;
+  color: #0B1C30;
+}
+
+.admin-table th:first-child,
+.admin-table td:first-child {
+  width: 280px;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.admin-table th:nth-child(2),
+.admin-table td:nth-child(2) {
+  width: 97px;
+}
+
+.admin-table th:nth-child(3),
+.admin-table td:nth-child(3) {
+  width: 134px;
+}
+
+.admin-table th:nth-child(4),
+.admin-table td:nth-child(4) {
+  width: 95px;
+}
+
+.admin-table th:nth-child(5),
+.admin-table td:nth-child(5) {
+  width: 152px;
+}
+
+.admin-table th:last-child,
+.admin-table td:last-child {
+  width: 152px;
+}
+
+.admin-table__actions-heading,
+.admin-table__actions-cell {
+  text-align: right;
+}
+
+.admin-dashboard-state {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid #E5EEFF;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 14px;
+}
+
+.admin-dashboard-state--error {
+  border-color: #FECACA;
+  background: #FEF2F2;
+  color: #B91C1C;
+}
+
+.admin-dashboard-state button {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-chart-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #64748B;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.admin-table-state {
+  padding: 28px 16px !important;
+  color: #64748B !important;
+  text-align: center;
+}
+
+.admin-table tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-table tr:hover td {
+  background: #FBFDFF;
+}
+
+.admin-table-row--clickable {
+  cursor: pointer;
+}
+
+.admin-table-row--clickable:hover .exam-name-cell__title {
+  color: #0051D5;
+  text-decoration: underline;
+}
+
+.exam-name-link {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+/* Column Specific Styling */
+.exam-name-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exam-name-cell__title {
+  font-weight: 600;
+  color: #0B1C30;
+  font-size: 16px;
+  line-height: 24px;
+  display: block;
+}
+
+.exam-questions {
+  display: inline-flex;
+  align-items: center;
+  padding: 3.5px 10px;
+  border-radius: 6px;
+  background: #EFF4FF;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.24px;
+}
+
+.exam-duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+/* Candidate count */
+.candidate-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.candidate-cell strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+  color: #0051D5;
+}
+
+.candidate-cell span {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.44px;
+  color: #45464D;
+}
+
+/* Exam window */
+.time-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.24px;
+  white-space: nowrap;
+}
+
+.time-cell__start {
+  color: #1D4ED8;
+  font-weight: 500;
+}
+
+.time-cell__end {
+  color: #D97706;
+  font-weight: 500;
+}
+
+.table-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.table-action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  background: #FFFFFF;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1D4ED8;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.table-action-btn:hover {
+  background: #EFF4FF;
+}
+
+.table-action-btn:first-child {
+  color: #D97706;
+}
+
+.table-action-btn.delete {
+  color: #BA1A1A;
+}
+
+.table-action-btn.delete:hover {
+  background: #FEF2F2;
+}
+

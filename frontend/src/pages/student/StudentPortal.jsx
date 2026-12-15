@@ -9,77 +9,112 @@ import ExamResultPage from './ExamResultPage'
 import ExamHistoryPage from './ExamHistoryPage'
 import StudentProfilePage from './StudentProfilePage'
 
+const ACTIVE_ATTEMPT_STORAGE_KEY = 'eduquiz_active_attempt_id'
+
+function readSavedAttemptId() {
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_ATTEMPT_STORAGE_KEY)
+    const parsed = raw ? Number(raw) : NaN
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function writeSavedAttemptId(attemptId) {
+  try {
+    if (attemptId) {
+      sessionStorage.setItem(ACTIVE_ATTEMPT_STORAGE_KEY, String(attemptId))
+    } else {
+      sessionStorage.removeItem(ACTIVE_ATTEMPT_STORAGE_KEY)
+    }
+  } catch {
+    // Ignore storage errors in private browsing mode
+  }
+}
+
 export default function StudentPortal() {
   const isHistoryPath = typeof window !== 'undefined' && window.location.pathname.includes('/history')
   const isProfilePath = typeof window !== 'undefined' && window.location.pathname.includes('/profile')
-  
-  const initialPage = isProfilePath ? 'profile' : isHistoryPath ? 'history' : 'dashboard'
-  const initialNav = isProfilePath ? 'profile' : isHistoryPath ? 'history' : 'home'
+  const initialSavedAttemptId = typeof window !== 'undefined' ? readSavedAttemptId() : null
+
+  const initialPage = isProfilePath
+    ? 'profile'
+    : isHistoryPath
+      ? 'history'
+      : initialSavedAttemptId
+        ? 'exam'
+        : 'dashboard'
 
   const [currentPage, setCurrentPage] = useState(initialPage) // 'dashboard' | 'history' | 'profile' | 'prep' | 'exam' | 'result'
   const [selectedExam, setSelectedExam] = useState(null)
+  const [activeAttempt, setActiveAttempt] = useState(null)
+  const [activeAttemptId, setActiveAttemptId] = useState(initialSavedAttemptId)
   const [examResult, setExamResult] = useState(null)
-  const [activeNav, setActiveNav] = useState(initialNav)
+  const [resultOrigin, setResultOrigin] = useState('exam') // 'exam' | 'history'
 
   const handleNavChange = (navKey) => {
-    setActiveNav(navKey)
     if (navKey === 'home') {
+      writeSavedAttemptId(null)
+      setActiveAttempt(null)
+      setActiveAttemptId(null)
       setCurrentPage('dashboard')
     } else if (navKey === 'history') {
+      writeSavedAttemptId(null)
       setCurrentPage('history')
     } else if (navKey === 'profile') {
+      writeSavedAttemptId(null)
       setCurrentPage('profile')
     }
   }
 
   const handleSelectExam = (exam) => {
-    setSelectedExam({
-      room: exam.room,
-      roomCode: exam.id,
-      shift: exam.statusTime,
-      title: `${exam.title} - ${exam.department}`,
-      status: 'Đang mở',
-      date: exam.date,
-      duration: exam.duration,
-      questions: exam.questions,
-      timeWindow: `${exam.statusTime} - Hôm nay`,
-      school: exam.school
-    })
+    setSelectedExam(exam)
     setCurrentPage('prep')
   }
 
-  const handleStartExam = (exam) => {
+  const handleStartExam = (exam, attemptData = null) => {
     if (exam) {
       setSelectedExam(exam)
     }
+    const nextAttemptId = attemptData?.attempt_id || attemptData?.id || exam?.in_progress_attempt_id || null
+    setActiveAttempt(attemptData)
+    setActiveAttemptId(nextAttemptId)
+    writeSavedAttemptId(nextAttemptId)
     setCurrentPage('exam')
   }
 
   const handleCompleteExam = (resultData) => {
+    writeSavedAttemptId(null)
+    setActiveAttempt(null)
+    setActiveAttemptId(null)
+    setResultOrigin('exam')
     setExamResult(resultData)
     setCurrentPage('result')
   }
 
   const handleRetakeExam = () => {
-    setCurrentPage('exam')
+    if (resultOrigin === 'history') {
+      setCurrentPage('history')
+      return
+    }
+    if (selectedExam?.id) {
+      setCurrentPage('prep')
+      return
+    }
+    setCurrentPage('dashboard')
   }
 
   const handleBackToDashboard = () => {
+    writeSavedAttemptId(null)
+    setActiveAttempt(null)
+    setActiveAttemptId(null)
     setCurrentPage('dashboard')
-    setActiveNav('home')
   }
 
-  const handleViewHistoryResult = (exam) => {
-    setExamResult({
-      title: exam.title,
-      room: exam.roomCode,
-      code: exam.examCode,
-      score: exam.score,
-      correctCount: parseInt(exam.correctCount.split('/')[0], 10) || 18,
-      totalCount: parseInt(exam.correctCount.split('/')[1], 10) || 40,
-      duration: exam.duration,
-      submittedAt: exam.date + ' • 10:15'
-    })
+  const handleViewHistoryResult = (mappedResult) => {
+    setResultOrigin('history')
+    setExamResult(mappedResult)
     setCurrentPage('result')
   }
 
@@ -104,8 +139,8 @@ export default function StudentPortal() {
 
         {/* 1. Header sinh viên (hiển thị ở dashboard, history, profile, prep, exam) */}
         {currentPage !== 'result' && (
-          <Header 
-            onLogoClick={handleBackToDashboard} 
+          <Header
+            onLogoClick={handleBackToDashboard}
             onProfileClick={() => handleNavChange('profile')}
           />
         )}
@@ -147,6 +182,8 @@ export default function StudentPortal() {
           <div style={{ display: 'flex', flexDirection: 'column', width: '100%', flex: 1 }}>
             <TakeExamPage
               exam={selectedExam}
+              initialAttempt={activeAttempt}
+              attemptId={activeAttemptId}
               onBack={handleBackToDashboard}
               onComplete={handleCompleteExam}
             />
@@ -158,10 +195,8 @@ export default function StudentPortal() {
           <div style={{ display: 'flex', flexDirection: 'column', width: '100%', flex: 1 }}>
             <ExamResultPage
               exam={examResult || selectedExam}
-              onBack={() => {
-                setCurrentPage('history')
-                setActiveNav('history')
-              }}
+              resultOrigin={resultOrigin}
+              onBack={resultOrigin === 'history' ? () => setCurrentPage('history') : handleBackToDashboard}
               onRetake={handleRetakeExam}
             />
           </div>
@@ -171,4 +206,3 @@ export default function StudentPortal() {
     </div>
   )
 }
-

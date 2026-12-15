@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\UserRole;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -94,5 +95,47 @@ class ExamSession extends Model
                     $examQuery->where('created_by', $user->id);
                 });
         });
+    }
+
+    /**
+     * Resolve the effective exam duration in minutes from session override or exam template.
+     */
+    public function effectiveDurationMinutes(): int
+    {
+        if ($this->duration !== null && $this->duration > 0) {
+            return $this->duration;
+        }
+
+        if ($this->relationLoaded('exam') && $this->exam !== null) {
+            return (int) $this->exam->duration;
+        }
+
+        return 45;
+    }
+
+    /**
+     * Resolve the student-facing availability status at the given point in time.
+     */
+    public function resolveAvailabilityStatus(?CarbonInterface $now = null): string
+    {
+        $referenceTime = $now ?? now();
+
+        if ($this->status === 'draft') {
+            return 'draft';
+        }
+
+        if (in_array($this->status, ['closed', 'ended'], true)) {
+            return 'closed';
+        }
+
+        if ($this->end_time !== null && $this->end_time->lt($referenceTime)) {
+            return 'closed';
+        }
+
+        if ($this->start_time !== null && $this->start_time->gt($referenceTime)) {
+            return 'upcoming';
+        }
+
+        return 'open';
     }
 }

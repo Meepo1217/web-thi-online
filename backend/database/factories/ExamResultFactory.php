@@ -35,4 +35,42 @@ class ExamResultFactory extends Factory
             'violation_count' => 0,
         ];
     }
+
+    /**
+     * Configure the exam result as submitted with an optional score.
+     */
+    public function submitted(float $score = 8.00): static
+    {
+        return $this->state(fn () => [
+            'status' => 'submitted',
+            'score' => $score,
+            'started_at' => now()->subMinutes(40),
+            'submitted_at' => now()->subMinutes(5),
+        ]);
+    }
+
+    /**
+     * Configure the exam result as still in progress.
+     */
+    public function inProgress(): static
+    {
+        return $this->state(fn () => [
+            'status' => 'in_progress',
+            'score' => null,
+            'started_at' => now()->subMinutes(10),
+            'submitted_at' => null,
+        ]);
+    }
+
+    /**
+     * Configure the exam result as auto-submitted by timeout or violation threshold.
+     */
+    public function autoSubmitted(): static
+    {
+        return $this->state(fn () => [
+            'status' => 'auto_submitted',
+            'started_at' => now()->subMinutes(50),
+            'submitted_at' => now()->subMinutes(5),
+        ]);
+    }
 }
