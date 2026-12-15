@@ -11,7 +11,7 @@ import './auth.css';
  */
 export default function Login({ defaultRole = 'student' }) {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, loginStudent } = useAuth();
 
   // Role: 'student' (Học sinh / Sinh viên), 'teacher' (Giảng viên) hoặc 'admin' (Quản trị viên)
   const [role, setRole] = useState(defaultRole);
@@ -28,12 +28,15 @@ export default function Login({ defaultRole = 'student' }) {
   const handleRoleChange = (newRole) => {
     setRole(newRole);
     setAlertInfo(null);
-    if (newRole === 'student') {
-      setIdentifier('sv21020015@eduquiz.vn');
-      setPassword('123456');
-    } else {
+    if (newRole === 'teacher') {
       setIdentifier('gv.nguyenan@eduquiz.vn');
       setPassword('123456');
+    } else if (newRole === 'admin') {
+      setIdentifier('admin@huce.edu.vn');
+      setPassword('123456');
+    } else {
+      setIdentifier('');
+      setPassword('');
     }
   };
 
@@ -51,6 +54,29 @@ export default function Login({ defaultRole = 'student' }) {
     setIsLoading(true);
     setAlertInfo(null);
 
+    if (role === 'student') {
+      try {
+        await loginStudent({ identifier: identifier.trim(), password });
+
+        setAlertInfo({
+          type: 'success',
+          message: 'Đăng nhập thành công với vai trò Học sinh/Sinh viên! Đang chuyển hướng...'
+        });
+
+        setTimeout(() => {
+          navigate('/student');
+        }, 400);
+      } catch (err) {
+        setAlertInfo({
+          type: 'error',
+          message: err?.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại tài khoản và mật khẩu.'
+        });
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     try {
       const response = await authService.login(identifier.trim(), password);
       const apiUser = response?.data?.user;
@@ -65,6 +91,7 @@ export default function Login({ defaultRole = 'student' }) {
           gender: apiUser?.gender,
           avatar: apiUser?.avatar,
           mssv: apiUser?.student_code,
+          token: response?.data?.token,
         });
       }
 

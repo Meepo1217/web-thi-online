@@ -48,6 +48,11 @@ class ExamResult extends Model
         return $this->belongsTo(ExamSession::class, 'exam_session_id');
     }
 
+    public function examSession(): BelongsTo
+    {
+        return $this->belongsTo(ExamSession::class, 'exam_session_id');
+    }
+
     public function exam(): BelongsTo
     {
         return $this->belongsTo(Exam::class);
@@ -71,5 +76,25 @@ class ExamResult extends Model
     public function violations(): HasMany
     {
         return $this->hasMany(ExamViolation::class)->orderBy('occurred_at');
+    }
+
+    /**
+     * Determine whether this attempt has finished (submitted or auto-submitted).
+     */
+    public function isCompleted(): bool
+    {
+        return in_array($this->status, ['submitted', 'auto_submitted'], true);
+    }
+
+    /**
+     * Compute elapsed duration in seconds from started_at to submitted_at.
+     */
+    public function durationSeconds(): int
+    {
+        if ($this->started_at === null || $this->submitted_at === null) {
+            return 0;
+        }
+
+        return max(0, (int) $this->started_at->diffInSeconds($this->submitted_at));
     }
 }

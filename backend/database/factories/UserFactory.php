@@ -40,6 +40,49 @@ class UserFactory extends Factory
     }
 
     /**
+     * Configure the user as a student with an optional student code.
+     */
+    public function student(?string $studentCode = null): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'student',
+            'student_code' => $studentCode ?? 'SV'.fake()->unique()->numerify('########'),
+        ]);
+    }
+
+    /**
+     * Configure the user as a teacher.
+     */
+    public function teacher(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'teacher',
+            'student_code' => null,
+        ]);
+    }
+
+    /**
+     * Configure the user as an admin.
+     */
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'admin',
+            'student_code' => null,
+        ]);
+    }
+
+    /**
+     * Configure the user account as inactive.
+     */
+    public function inactive(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'inactive',
+        ]);
+    }
+
+    /**
      * Indicate that the model's email address should be unverified.
      */
     public function unverified(): static

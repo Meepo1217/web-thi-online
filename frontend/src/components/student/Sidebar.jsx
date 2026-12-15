@@ -1,6 +1,13 @@
+import { useAuth } from '../../context/AuthContext'
 import './layout.css'
 
 export default function Sidebar({ activeNav = 'home', onNavChange }) {
+  const { user } = useAuth()
+
+  const displayName = user?.name || 'Sinh viên'
+  const displayCode = user?.student_code || user?.mssv || user?.email || 'Chưa có MSSV'
+  const displayInitials = user?.initials || 'SV'
+
   const handleNav = (navKey) => {
     if (onNavChange) onNavChange(navKey)
   }
@@ -60,10 +67,19 @@ export default function Sidebar({ activeNav = 'home', onNavChange }) {
         title="Xem tài khoản cá nhân"
       >
         <div className="profile-card-user-row">
-          <div className="profile-card-badge">SV</div>
-          <div className="profile-card-info">
-            <span className="profile-card-name">Nguyễn Văn An</span>
-            <span className="profile-card-sub">SV2026-0812</span>
+          {user?.avatar_url ? (
+            <img
+              src={user.avatar_url}
+              alt={displayName}
+              className="profile-card-badge"
+              style={{ objectFit: 'cover' }}
+            />
+          ) : (
+            <div className="profile-card-badge">{displayInitials}</div>
+          )}
+          <div className="profile-card-info" style={{ minWidth: 0 }}>
+            <span className="profile-card-name">{displayName}</span>
+            <span className="profile-card-sub">{displayCode}</span>
           </div>
         </div>
         <div className="profile-card-status-row">

@@ -1,10 +1,36 @@
-import { createContext, useContext, useState } from 'react';
-import { TOKEN_KEY } from '../services/apiClient';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  getStoredToken,
+  setStoredToken,
+  studentAuthApi,
+} from '../services/apiClient';
 import { authService } from '../services/authService';
 
 const AuthContext = createContext(null);
 
 const STORAGE_KEY = 'eduquiz_auth_user';
+
+function buildInitials(name) {
+  if (!name || typeof name !== 'string') {
+    return 'SV';
+  }
+
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+
+  return `${parts[parts.length - 2][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function normalizeStudentUser(apiUser) {
+  return {
+    ...apiUser,
+    role: apiUser?.role || 'student',
+    mssv: apiUser?.student_code || apiUser?.mssv || '',
+    initials: apiUser?.initials || buildInitials(apiUser?.name),
+  };
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
@@ -16,6 +42,106 @@ export function AuthProvider({ children }) {
       return null;
     }
   });
+
+  const [token, setToken] = useState(() => getStoredToken());
+
+  const persistSession = useCallback((nextUser, nextToken) => {
+    setUser(nextUser);
+    if (nextToken !== undefined) {
+      setToken(nextToken || null);
+      setStoredToken(nextToken || null);
+    }
+
+    try {
+      if (nextUser) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser));
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    } catch (e) {
+      console.error('Lỗi khi lưu thông tin người dùng vào localStorage:', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    const initialToken = getStoredToken();
+    if (!initialToken) {
+      return undefined;
+    }
+
+    let initialRole;
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      initialRole = stored ? JSON.parse(stored)?.role : null;
+    } catch {
+      initialRole = null;
+    }
+
+    if (initialRole !== 'student') {
+      return undefined;
+    }
+
+    let isCancelled = false;
+    const syncTimer = window.setTimeout(() => {
+      if (isCancelled) {
+        return;
+      }
+
+      studentAuthApi
+        .me()
+        .then((res) => {
+          if (isCancelled || !res?.data?.user) {
+            return;
+          }
+          const syncedUser = normalizeStudentUser(res.data.user);
+          persistSession(syncedUser, initialToken);
+        })
+        .catch((err) => {
+          if (!isCancelled && (err?.status === 401 || err?.status === 403)) {
+            persistSession(null, null);
+          }
+        });
+    }, 250);
+
+    return () => {
+      isCancelled = true;
+      window.clearTimeout(syncTimer);
+    };
+  }, [persistSession]);
+
+  /**
+   * Đăng ký tài khoản sinh viên mới qua Laravel API và lưu phiên đăng nhập
+   */
+  const registerStudent = async ({
+    name,
+    email,
+    studentCode,
+    password,
+    passwordConfirmation,
+  }) => {
+    const res = await studentAuthApi.register({
+      name,
+      email,
+      studentCode,
+      password,
+      passwordConfirmation,
+    });
+
+    const normalizedUser = normalizeStudentUser(res.data.user);
+    persistSession(normalizedUser, res.data.token);
+    return normalizedUser;
+  };
+
+  /**
+   * Đăng nhập sinh viên qua Laravel API và lưu phiên đăng nhập
+   */
+  const loginStudent = async ({ identifier, password }) => {
+    const res = await studentAuthApi.login({ identifier, password });
+
+    const normalizedUser = normalizeStudentUser(res.data.user);
+    persistSession(normalizedUser, res.data.token);
+    return normalizedUser;
+  };
 
   /**
    * Đăng nhập người dùng theo vai trò
@@ -58,12 +184,8 @@ export function AuthProvider({ children }) {
       };
     }
 
-    setUser(authUser);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(authUser));
-    } catch (e) {
-      console.error('Lỗi khi lưu thông tin người dùng vào localStorage:', e);
-    }
+    const nextToken = customData.token !== undefined ? customData.token : getStoredToken();
+    persistSession(authUser, nextToken);
     return authUser;
   };
 
@@ -71,23 +193,32 @@ export function AuthProvider({ children }) {
    * Đăng xuất khỏi hệ thống
    */
   const logout = () => {
-    authService.logout().catch(() => {});
-    setUser(null);
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(TOKEN_KEY);
-    } catch (e) {
-      console.error('Lỗi khi xóa phiên đăng nhập:', e);
+    const activeToken = getStoredToken();
+    if (activeToken) {
+      if (user?.role === 'student') {
+        studentAuthApi.logout().catch(() => {});
+      } else {
+        authService.logout().catch(() => {});
+      }
     }
+    persistSession(null, null);
   };
 
   /**
    * Cập nhật thông tin người dùng trong phiên đăng nhập
    * @param {Object} updatedFields - Các trường cần cập nhật
    */
-  const updateUser = (updatedFields) => {
+  const updateUser = useCallback((updatedFields) => {
     setUser((prev) => {
-      const updated = { ...(prev || {}), ...updatedFields };
+      const merged = { ...(prev || {}), ...updatedFields };
+      const nextName = updatedFields?.name ?? merged.name;
+      const updated = {
+        ...merged,
+        mssv: updatedFields?.student_code ?? merged.student_code ?? merged.mssv ?? '',
+        initials:
+          updatedFields?.initials ||
+          (updatedFields?.name ? buildInitials(nextName) : merged.initials || buildInitials(nextName)),
+      };
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       } catch (e) {
@@ -95,7 +226,7 @@ export function AuthProvider({ children }) {
       }
       return updated;
     });
-  };
+  }, []);
 
   /**
    * Chuyển đổi nhanh vai trò (phục vụ mục đích kiểm thử / demo đồ án)
@@ -108,8 +239,11 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider
       value={{
         user,
+        token,
         isAuthenticated: !!user,
         role: user?.role || null,
+        registerStudent,
+        loginStudent,
         login,
         logout,
         switchRole,

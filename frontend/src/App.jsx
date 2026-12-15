@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { systemVisitService } from './services/systemVisitService';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import TeacherLayout from './components/layout/teacher/TeacherLayout';
 import TeacherHome from './pages/teacher/TeacherHome';
@@ -31,19 +32,21 @@ import Register from './pages/auth/Register';
 import VerifyOtp from './pages/auth/VerifyOtp';
 import StudentPortal from './pages/student/StudentPortal';
 import AdminLayout from './components/layout/admin/AdminLayout';
-import AdminDashboard from './pages/admin/AdminDashboard';
-import UserManagement from './pages/admin/UserManagement';
-import AdminExamManagement from './pages/admin/AdminExamManagement';
-import AdminSubjectManagement from './pages/admin/AdminSubjectManagement';
-import AdminSubjectDetail from './pages/admin/AdminSubjectDetail';
-import AdminSubjectEdit from './pages/admin/AdminSubjectEdit';
-import AdminNotificationManagement from './pages/admin/AdminNotificationManagement';
-import AdminNotificationDetail from './pages/admin/AdminNotificationDetail';
-import AdminNotificationEdit from './pages/admin/AdminNotificationEdit';
-import AdminNotificationCreate from './pages/admin/AdminNotificationCreate';
-import AdminUserDetail from './pages/admin/AdminUserDetail';
-import AdminUserEdit from './pages/admin/AdminUserEdit';
-import AdminUserCreate from './pages/admin/AdminUserCreate';
+import AdminDashboard from './pages/admin/dashboard/AdminDashboard';
+import UserManagement from './pages/admin/users/UserManagement';
+import AdminExamManagement from './pages/admin/exams/AdminExamManagement';
+import AdminSubjectManagement from './pages/admin/subjects/AdminSubjectManagement';
+import AdminSubjectDetail from './pages/admin/subjects/AdminSubjectDetail';
+import AdminSubjectEdit from './pages/admin/subjects/AdminSubjectEdit';
+import AdminChapterQuestions from './pages/admin/subjects/AdminChapterQuestions';
+import AdminQuestionForm from './pages/admin/subjects/AdminQuestionForm';
+import AdminNotificationManagement from './pages/admin/notifications/AdminNotificationManagement';
+import AdminNotificationDetail from './pages/admin/notifications/AdminNotificationDetail';
+import AdminNotificationEdit from './pages/admin/notifications/AdminNotificationEdit';
+import AdminNotificationCreate from './pages/admin/notifications/AdminNotificationCreate';
+import AdminUserDetail from './pages/admin/users/AdminUserDetail';
+import AdminUserEdit from './pages/admin/users/AdminUserEdit';
+import AdminUserCreate from './pages/admin/users/AdminUserCreate';
 
 /**
  * Component kiểm tra kết nối với Laravel Backend
@@ -132,6 +135,35 @@ function RootRedirect() {
   return <Navigate to="/student" replace />;
 }
 
+function SystemVisitTracker() {
+  const { user } = useAuth();
+
+  useEffect(() => {
+    const storageKey = 'eduquiz_system_visit_session_id';
+
+    try {
+      if (!user) {
+        window.sessionStorage.removeItem(storageKey);
+        return;
+      }
+
+      let sessionId = window.sessionStorage.getItem(storageKey);
+      if (!sessionId) {
+        sessionId = window.crypto.randomUUID();
+        window.sessionStorage.setItem(storageKey, sessionId);
+      }
+
+      systemVisitService.recordSession(sessionId).catch((error) => {
+        console.error('Không thể ghi nhận lượt truy cập hệ thống:', error);
+      });
+    } catch (error) {
+      console.error('Không thể tạo phiên thống kê lượt truy cập:', error);
+    }
+  }, [user]);
+
+  return null;
+}
+
 /**
  * App - Cấu hình hệ thống Router:
  * 1. Truy cập ban đầu ("/") tự động điều hướng theo trạng thái auth và vai trò.
@@ -142,6 +174,7 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <SystemVisitTracker />
         <Routes>
           {/* 1. Mặc định truy cập đầu tiên ("/") -> chuyển hướng theo auth và role */}
           <Route path="/" element={<RootRedirect />} />
@@ -262,10 +295,23 @@ function App() {
             <Route path="notifications/:notificationId" element={<AdminNotificationDetail />} />
             <Route path="notifications/detail" element={<AdminNotificationDetail />} />
             <Route path="exams" element={<AdminExamManagement />} />
+            <Route path="exams/:examId" element={<AdminExamManagement />} />
             <Route path="questions" element={<AdminDashboard />} />
             <Route path="subjects" element={<AdminSubjectManagement />} />
             <Route path="subjects/edit/:subjectId" element={<AdminSubjectEdit />} />
             <Route path="subjects/edit" element={<AdminSubjectEdit />} />
+            <Route
+              path="subjects/:subjectId/chapters/:chapterId/questions"
+              element={<AdminChapterQuestions />}
+            />
+            <Route
+              path="subjects/:subjectId/chapters/:chapterId/questions/create"
+              element={<AdminQuestionForm />}
+            />
+            <Route
+              path="subjects/:subjectId/chapters/:chapterId/questions/:questionId/edit"
+              element={<AdminQuestionForm />}
+            />
             <Route path="subjects/:subjectId" element={<AdminSubjectDetail />} />
             <Route path="subjects/detail" element={<AdminSubjectDetail />} />
             <Route path="logs" element={<AdminDashboard />} />

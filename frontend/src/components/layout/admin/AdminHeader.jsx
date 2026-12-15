@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
+import NotificationBell from '../shared/NotificationBell';
 
 export default function AdminHeader({ onToggleSidebar, onSearch }) {
   const navigate = useNavigate();
@@ -76,18 +77,21 @@ export default function AdminHeader({ onToggleSidebar, onSearch }) {
         </div>
 
         {/* Notification Bell */}
-        <button
-          type="button"
-          className="admin-header__icon-btn"
-          title="Thông báo hệ thống (3 mới)"
-          aria-label="Thông báo hệ thống"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-          </svg>
-          <span className="admin-header__badge-dot" />
-        </button>
+        <NotificationBell
+          buttonClassName="admin-header__icon-btn"
+          ariaLabel="Thông báo hệ thống"
+          onNotificationClick={(item) => {
+            if (item.broadcast_id) {
+              navigate(`/admin/notifications/${item.broadcast_id}`);
+            }
+          }}
+          renderIcon={() => (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+          )}
+        />
 
         <div className="admin-header__divider" />
 

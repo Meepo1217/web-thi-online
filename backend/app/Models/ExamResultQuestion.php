@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'score',
     'order',
     'shuffled_answer_ids',
+    'is_flagged',
 ])]
 class ExamResultQuestion extends Model
 {
@@ -27,6 +28,7 @@ class ExamResultQuestion extends Model
             'score' => 'decimal:2',
             'order' => 'integer',
             'shuffled_answer_ids' => 'array',
+            'is_flagged' => 'boolean',
         ];
     }
 

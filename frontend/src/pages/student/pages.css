@@ -15,7 +15,7 @@
   width: 1024px;
   max-width: 1024px;
   flex-grow: 1;
-  font-family: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif;
+  font-family: 'Inter', system-ui, sans-serif;
 }
 
 .dashboard-container-960 {
@@ -33,19 +33,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 28px 24px;
+  padding: 24px;
   gap: 20px;
   width: 960px;
   background: #FFFFFF;
-  border: 1px solid rgba(220, 233, 255, 0.7);
-  box-shadow: 0px 2px 8px rgba(0, 81, 213, 0.06), 0px 1px 2px rgba(0, 0, 0, 0.04);
+  border: 1px solid #E5EEFF;
+  box-shadow: 0px 1px 2px rgba(0, 0, 0, 0.05);
   border-radius: 16px;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-.exam-search-box-card:hover {
-  box-shadow: 0px 4px 16px rgba(0, 81, 213, 0.09), 0px 2px 4px rgba(0, 0, 0, 0.05);
-  border-color: rgba(0, 81, 213, 0.12);
 }
 
 .exam-search-heading-block {
@@ -1092,3 +1086,54 @@
   background: #EFF4FF;
 }
 
+
+/* --------------------------------------------------------------------------
+   C. TRẠNG THÁI DANH SÁCH BÀI THI & KHỐI HÀNH ĐỘNG PHÒNG THI
+   -------------------------------------------------------------------------- */
+.exams-state-box {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  width: 960px;
+  padding: 40px 24px;
+  background: #FFFFFF;
+  border: 1px dashed #CBD5E1;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #45464D;
+}
+
+.exams-state-box.error {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #991B1B;
+}
+
+.btn-page-nav:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.prep-action-area {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.prep-block-reason {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: #B91C1C;
+}
+
+.btn-start-exam-blue:disabled {
+  background: #94A3B8;
+  cursor: not-allowed;
+}
