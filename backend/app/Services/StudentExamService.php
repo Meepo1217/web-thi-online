@@ -95,11 +95,7 @@ class StudentExamService extends BaseService
             }
         }
 
-        $hasDisqualified = ExamResult::query()
-            ->where('exam_session_id', $session->id)
-            ->where('user_id', $student->id)
-            ->where('status', 'disqualified')
-            ->exists();
+        $hasDisqualified = $this->examResultRepository->hasDisqualifiedForStudentInSession($session->id, $student->id);
 
         if ($hasDisqualified) {
             throw new ExamDomainException(

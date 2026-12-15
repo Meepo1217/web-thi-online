@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Services;
 
+use App\Enums\UserStatus;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use App\Services\UserService;
@@ -93,8 +94,8 @@ class UserServiceTest extends TestCase
 
         $service = new UserService($repository);
 
-        $this->assertSame('banned', $service->toggleStatus(10)->status);
-        $this->assertSame('active', $service->toggleStatus(10)->status);
+        $this->assertSame(UserStatus::Banned, $service->toggleStatus(10)->status);
+        $this->assertSame(UserStatus::Active, $service->toggleStatus(10)->status);
     }
 
     public function test_delete_user_removes_a_local_avatar_without_deleting_an_external_avatar(): void

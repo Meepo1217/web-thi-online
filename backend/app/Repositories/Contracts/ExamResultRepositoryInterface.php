@@ -50,4 +50,9 @@ interface ExamResultRepositoryInterface extends BaseRepositoryInterface
      * Retrieve the highest attempt_number recorded for a student in the given exam session.
      */
     public function maxAttemptNumberForStudent(int $examSessionId, int $studentId): int;
+
+    /**
+     * Determine whether the student has been disqualified in the given exam session.
+     */
+    public function hasDisqualifiedForStudentInSession(int $examSessionId, int $studentId): bool;
 }

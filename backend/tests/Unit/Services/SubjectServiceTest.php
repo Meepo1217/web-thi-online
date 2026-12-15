@@ -4,7 +4,7 @@ namespace Tests\Unit\Services;
 
 use App\Models\Subject;
 use App\Repositories\Contracts\SubjectRepositoryInterface;
-use App\Services\SubjectService;
+use App\Services\AdminSubjectService;
 use Mockery;
 use Tests\TestCase;
 
@@ -27,7 +27,7 @@ class SubjectServiceTest extends TestCase
         $repository->shouldReceive('delete')->once()->with(10)->andReturn(true);
         $repository->shouldReceive('bulkDelete')->once()->with([10, 11])->andReturn(2);
 
-        $service = new SubjectService($repository);
+        $service = new AdminSubjectService($repository);
 
         $this->assertSame($subject, $service->createSubject([
             'code' => 'IT-101',

@@ -6,7 +6,7 @@ use App\Models\ExamResult;
 use App\Models\ExamSession;
 use App\Models\User;
 use App\Repositories\Contracts\ExamSessionRepositoryInterface;
-use App\Services\ExamSessionService;
+use App\Services\StudentExamSessionService;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Mockery;
@@ -83,7 +83,7 @@ class ExamSessionServiceTest extends TestCase
             'end_time' => $endTime !== null ? Carbon::parse($endTime) : null,
         ]);
 
-        $deadline = ExamSessionService::resolveAttemptDeadline($result, $session, $durationMinutes);
+        $deadline = StudentExamSessionService::resolveAttemptDeadline($result, $session, $durationMinutes);
 
         $this->assertSame($expectedDeadline, $deadline?->format('Y-m-d H:i:s'));
     }
@@ -101,7 +101,7 @@ class ExamSessionServiceTest extends TestCase
         ]);
         $session->setRelation('results', collect());
 
-        $state = ExamSessionService::buildStudentSessionState($session, $now);
+        $state = StudentExamSessionService::buildStudentSessionState($session, $now);
 
         $this->assertSame('open', $state['availability_status']);
         $this->assertSame('ongoing', $state['category']);
@@ -126,7 +126,7 @@ class ExamSessionServiceTest extends TestCase
         ]);
         $session->setRelation('results', collect());
 
-        $state = ExamSessionService::buildStudentSessionState($session, $now);
+        $state = StudentExamSessionService::buildStudentSessionState($session, $now);
 
         $this->assertSame('upcoming', $state['availability_status']);
         $this->assertSame('upcoming', $state['category']);
@@ -160,7 +160,7 @@ class ExamSessionServiceTest extends TestCase
         ]);
         $session->setRelation('results', collect([$olderAttempt, $newerAttempt]));
 
-        $state = ExamSessionService::buildStudentSessionState($session, $now);
+        $state = StudentExamSessionService::buildStudentSessionState($session, $now);
 
         $this->assertSame('completed', $state['category']);
         $this->assertSame(2, $state['attempts_used']);
@@ -190,7 +190,7 @@ class ExamSessionServiceTest extends TestCase
         ]);
         $session->setRelation('results', collect([$inProgressAttempt]));
 
-        $state = ExamSessionService::buildStudentSessionState($session, $now);
+        $state = StudentExamSessionService::buildStudentSessionState($session, $now);
 
         $this->assertTrue($state['has_in_progress_attempt']);
         $this->assertSame(42, $state['in_progress_attempt_id']);
@@ -210,7 +210,7 @@ class ExamSessionServiceTest extends TestCase
         ]);
         $session->setRelation('results', collect());
 
-        $state = ExamSessionService::buildStudentSessionState($session, $now);
+        $state = StudentExamSessionService::buildStudentSessionState($session, $now);
 
         $this->assertSame('trial', $state['category']);
         $this->assertNull($state['attempts_remaining']);
@@ -236,7 +236,7 @@ class ExamSessionServiceTest extends TestCase
             )
             ->andReturn($paginator);
 
-        $service = new ExamSessionService($repository);
+        $service = new StudentExamSessionService($repository);
 
         $result = $service->listSessionsForStudent($student, $filters);
 
@@ -262,7 +262,7 @@ class ExamSessionServiceTest extends TestCase
             )
             ->andReturn($session);
 
-        $service = new ExamSessionService($repository);
+        $service = new StudentExamSessionService($repository);
 
         $result = $service->getSessionDetailForStudent(12, $student);
 

@@ -307,4 +307,16 @@ class ExamResultRepository extends BaseRepository implements ExamResultRepositor
 
         return $attempt;
     }
+
+    /**
+     * Determine whether the student has been disqualified in the given exam session.
+     */
+    public function hasDisqualifiedForStudentInSession(int $examSessionId, int $studentId): bool
+    {
+        return $this->model->newQuery()
+            ->where('exam_session_id', $examSessionId)
+            ->where('user_id', $studentId)
+            ->where('status', 'disqualified')
+            ->exists();
+    }
 }

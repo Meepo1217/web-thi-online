@@ -9,7 +9,7 @@ use App\Models\User;
 use App\Repositories\Contracts\ExamResultRepositoryInterface;
 use App\Repositories\Contracts\ExamSessionRepositoryInterface;
 use App\Repositories\Contracts\StudentAnswerRepositoryInterface;
-use App\Services\ExamService;
+use App\Services\StudentExamService;
 use App\Services\SubmissionService;
 use Carbon\Carbon;
 use Mockery;
@@ -34,7 +34,7 @@ class ExamServiceTest extends TestCase
         $resultRepo->shouldNotReceive('findInProgressForStudentInSession');
         $resultRepo->shouldNotReceive('create');
 
-        $service = new ExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
+        $service = new StudentExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
 
         try {
             $service->startAttempt($student, 999);
@@ -70,7 +70,7 @@ class ExamServiceTest extends TestCase
         $resultRepo->shouldNotReceive('create');
         $submissionService->shouldNotReceive('autoSubmitAttempt');
 
-        $service = new ExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
+        $service = new StudentExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
 
         $started = $service->startAttempt($student, 5, null, null, null, $now);
 
@@ -93,10 +93,10 @@ class ExamServiceTest extends TestCase
         $submissionService = $this->mock(SubmissionService::class);
 
         $sessionRepo->shouldReceive('findPublicForAttemptStart')->once()->with(5)->andReturn($session);
-        $resultRepo->shouldReceive('findInProgressForStudentInSession')->once()->with(5, 10)->andReturnNull();
+        $resultRepo->shouldNotReceive('findInProgressForStudentInSession');
         $resultRepo->shouldNotReceive('countForStudentInSession');
 
-        $service = new ExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
+        $service = new StudentExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
 
         try {
             $service->startAttempt($student, 5, null, null, null, $now);
@@ -120,9 +120,10 @@ class ExamServiceTest extends TestCase
 
         $sessionRepo->shouldReceive('findPublicForAttemptStart')->once()->with(5)->andReturn($session);
         $resultRepo->shouldReceive('findInProgressForStudentInSession')->once()->with(5, 10)->andReturnNull();
+        $resultRepo->shouldReceive('hasDisqualifiedForStudentInSession')->once()->with(5, 10)->andReturnFalse();
         $resultRepo->shouldNotReceive('countForStudentInSession');
 
-        $service = new ExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
+        $service = new StudentExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
 
         try {
             $service->startAttempt($student, 5, 'WRONG_CODE', null, null, $now);
@@ -146,10 +147,11 @@ class ExamServiceTest extends TestCase
 
         $sessionRepo->shouldReceive('findPublicForAttemptStart')->once()->with(5)->andReturn($session);
         $resultRepo->shouldReceive('findInProgressForStudentInSession')->once()->with(5, 10)->andReturnNull();
+        $resultRepo->shouldReceive('hasDisqualifiedForStudentInSession')->once()->with(5, 10)->andReturnFalse();
         $resultRepo->shouldReceive('countForStudentInSession')->once()->with(5, 10)->andReturn(1);
         $resultRepo->shouldNotReceive('create');
 
-        $service = new ExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
+        $service = new StudentExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
 
         try {
             $service->startAttempt($student, 5, null, null, null, $now);
@@ -173,7 +175,7 @@ class ExamServiceTest extends TestCase
         $resultRepo->shouldReceive('findLightAttempt')->once()->with(50)->andReturn($attempt);
         $resultRepo->shouldNotReceive('findWithQuestionsAndAnswers');
 
-        $service = new ExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
+        $service = new StudentExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
 
         $resolved = $service->getExamSession(10, 50, false);
 
@@ -192,7 +194,7 @@ class ExamServiceTest extends TestCase
 
         $resultRepo->shouldReceive('findWithQuestionsAndAnswers')->once()->with(50)->andReturn($attempt);
 
-        $service = new ExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
+        $service = new StudentExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
 
         try {
             $service->getExamSession(10, 50, true);
@@ -212,7 +214,7 @@ class ExamServiceTest extends TestCase
 
         $resultRepo->shouldReceive('findLatestLightInProgressForStudent')->once()->with(10)->andReturnNull();
 
-        $service = new ExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
+        $service = new StudentExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
 
         try {
             $service->getExamSession(10, null, false);
@@ -238,7 +240,7 @@ class ExamServiceTest extends TestCase
 
         $submissionService->shouldNotReceive('autoSubmitAttempt');
 
-        $service = new ExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
+        $service = new StudentExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
 
         try {
             $service->checkExamStatus($attempt);
@@ -310,7 +312,7 @@ class ExamServiceTest extends TestCase
             )
             ->andReturn($graded);
 
-        $service = new ExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
+        $service = new StudentExamService($sessionRepo, $resultRepo, $answerRepo, $submissionService);
 
         try {
             $service->checkExamStatus($attempt, $errorCode, $now);
@@ -340,7 +342,7 @@ class ExamServiceTest extends TestCase
         ]);
         $attempt->setRelation('examSession', $session);
 
-        $service = new ExamService(
+        $service = new StudentExamService(
             Mockery::mock(ExamSessionRepositoryInterface::class),
             Mockery::mock(ExamResultRepositoryInterface::class),
             Mockery::mock(StudentAnswerRepositoryInterface::class),
@@ -367,7 +369,7 @@ class ExamServiceTest extends TestCase
         ]);
         $attempt->setRelation('examSession', $session);
 
-        $service = new ExamService(
+        $service = new StudentExamService(
             Mockery::mock(ExamSessionRepositoryInterface::class),
             Mockery::mock(ExamResultRepositoryInterface::class),
             Mockery::mock(StudentAnswerRepositoryInterface::class),

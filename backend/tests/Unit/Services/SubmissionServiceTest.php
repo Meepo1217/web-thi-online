@@ -246,7 +246,7 @@ class SubmissionServiceTest extends TestCase
         $result = $service->submitExamAttempt(10, 88, false);
 
         $this->assertSame($completedAttempt, $result);
-        $this->assertSame(8.5, $result->score);
+        $this->assertSame('8.50', $result->score);
     }
 
     public function test_auto_submit_returns_existing_completed_attempt_without_rewriting(): void
