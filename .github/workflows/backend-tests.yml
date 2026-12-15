@@ -1,0 +1,48 @@
+name: CI - Backend Tests
+
+on:
+  push:
+    branches: [main, tien]
+  pull_request:
+    branches: [main, tien]
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_sqlite, sqlite3, gd, mbstring, xml, curl, bcmath
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: backend/vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare testing environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Run Unit Tests
+        run: vendor/bin/phpunit --testsuite=Unit --testdox
+
+      - name: Run Feature (API Integration) Tests
+        run: vendor/bin/phpunit --testsuite=Feature --testdox
+
