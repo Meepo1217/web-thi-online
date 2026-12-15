@@ -91,7 +91,7 @@ class ExamService extends BaseService
                 'pass_score' => $data['pass_score'] ?? 5.00,
                 'shuffle_questions' => (bool) ($data['shuffle_questions'] ?? false),
                 'shuffle_answers' => (bool) ($data['shuffle_answers'] ?? false),
-                'status' => $data['status'] ?? ExamStatus::Draft->value,
+                'status' => $data['status'] ?? ExamStatus::Published->value,
                 'created_by' => $actor->id,
             ]);
 
@@ -296,7 +296,7 @@ class ExamService extends BaseService
             : null;
         $criteria = $data['criteria'];
         $variantCount = max(1, min(10, (int) ($data['variant_count'] ?? 1)));
-        $status = (string) ($data['status'] ?? ExamStatus::Draft->value);
+        $status = (string) ($data['status'] ?? ExamStatus::Published->value);
         $totalRequested = array_sum(array_map(fn (array $item): int => (int) $item['quantity'], $criteria));
         $defaultScore = $totalRequested > 0 ? round(10 / $totalRequested, 2) : 1.00;
 

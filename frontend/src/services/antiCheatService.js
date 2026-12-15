@@ -39,6 +39,14 @@ export const antiCheatService = {
   },
 
   /**
+   * Giám thị thu bài trực tiếp 1 thí sinh đang làm bài & chấm điểm ngay.
+   */
+  async collectStudent(examResultId) {
+    const { data } = await apiClient.post(`/teacher/results/${examResultId}/collect`);
+    return data;
+  },
+
+  /**
    * Giám thị đình chỉ thi & chốt điểm (chọn 0 điểm hoặc chấm theo % phạt).
    */
   async disqualifyStudent(examResultId, { reason, zeroScore = true }) {

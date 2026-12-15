@@ -139,10 +139,20 @@ class TeacherResultService extends BaseService
         return ExamResult::query()
             ->where('exam_session_id', $session->id)
             ->with([
-                'user:id,name,email,student_code',
-                'exam:id,code,title,pass_score',
+                'user:id,name,email,student_code,class_room',
+                'exam:id,code,title,pass_score,total_questions',
+                'session:id,title,room,duration',
             ])
-            ->withCount('violations')
+            ->withCount([
+                'violations',
+                'resultQuestions',
+                'studentAnswers as correct_answers_count' => function ($query): void {
+                    $query->where('is_correct', true);
+                },
+                'studentAnswers as wrong_answers_count' => function ($query): void {
+                    $query->where('is_correct', false)->whereNotNull('answer_id');
+                },
+            ])
             ->when(isset($filters['status']) && $filters['status'] !== '', function ($query) use ($filters): void {
                 $query->where('status', (string) $filters['status']);
             })

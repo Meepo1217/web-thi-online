@@ -20,8 +20,7 @@ import { getApiErrorMessage } from '../../../services/apiClient';
 import './create-session.css';
 
 const EXAM_STATUS_LABEL = {
-  published: 'ĐÃ XUẤT BẢN',
-  draft: 'BẢN NHÁP',
+  published: 'SẴN SÀNG',
   archived: 'LƯU TRỮ',
 };
 
@@ -34,8 +33,8 @@ function mapApiExamForPicker(ex) {
     duration: `${ex.duration ?? 45} phút`,
     durationMinutes: Number(ex.duration ?? 45),
     questionCount: Number(ex.total_questions ?? ex.exam_questions_count ?? 0),
-    level: EXAM_STATUS_LABEL[ex.status] || 'BẢN NHÁP',
-    status: ex.status || 'draft',
+    level: EXAM_STATUS_LABEL[ex.status] || 'SẴN SÀNG',
+    status: ex.status || 'published',
     author: ex.creator?.name || 'Giảng viên',
     subjectName: ex.subject?.name || '',
   };
@@ -45,6 +44,22 @@ function getDefaultDateTimeLocal(offsetMinutes = 0) {
   const dt = new Date(Date.now() + offsetMinutes * 60000);
   const pad = (n) => String(n).padStart(2, '0');
   return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+
+function toUtcIsoString(localDateTimeValue) {
+  if (!localDateTimeValue) return null;
+  const parsed = new Date(localDateTimeValue);
+  if (Number.isNaN(parsed.getTime())) return localDateTimeValue;
+  return parsed.toISOString();
+}
+
+function generateAutoRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 6; i += 1) {
+    suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return `PH-${suffix}`;
 }
 
 export default function TeacherCreateSessionPage() {
@@ -72,14 +87,12 @@ export default function TeacherCreateSessionPage() {
   const [selectedExam, setSelectedExam] = useState(null);
 
   // Form State - Tab 1 (General Info)
-  const [generalInfo, setGeneralInfo] = useState({
+  const [generalInfo, setGeneralInfo] = useState(() => ({
     title: '',
-    room: 'HA6 - P.305',
-    department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-    pinCode: String(Math.floor(100000 + Math.random() * 900000)),
+    room: generateAutoRoomCode(),
     mode: 'Trực tuyến',
     sessionType: 'official' // 'official' (Kỳ thi chính thức) | 'practice' (Khảo sát & Thi thử)
-  });
+  }));
 
   // Form State - Tab 2 (Timing & Advanced)
   const [timing, setTiming] = useState({
@@ -194,14 +207,14 @@ export default function TeacherCreateSessionPage() {
     exam_id: selectedExam?.id,
     title: generalInfo.title.trim(),
     room: generalInfo.room.trim() || null,
-    department: generalInfo.department.trim() || null,
+    department: null,
     session_type: generalInfo.sessionType || 'official',
-    visibility: generalInfo.pinCode.trim() ? 'pin' : 'public',
-    access_code: generalInfo.pinCode.trim() || null,
+    visibility: generalInfo.sessionType === 'official' ? 'pin' : 'public',
+    access_code: null,
     duration: Number(timing.duration) || 45,
     is_unlimited_time: Boolean(timing.isUnlimitedTime),
-    start_time: timing.startTime || null,
-    end_time: timing.isUnlimitedEndTime ? null : (timing.endTime || null),
+    start_time: toUtcIsoString(timing.startTime),
+    end_time: timing.isUnlimitedEndTime ? null : toUtcIsoString(timing.endTime),
     max_attempts: timing.allowRetake ? Math.max(1, Number(timing.maxAttempts) || 1) : 1,
     shuffle_questions: Boolean(security.shuffleQuestions),
     shuffle_answers: Boolean(security.shuffleQuestions),
@@ -472,42 +485,43 @@ export default function TeacherCreateSessionPage() {
               />
             </div>
 
-            {/* Thông tin phòng thi, khoa bộ môn, mã PIN & loại kỳ thi */}
+            {/* Thông tin mã phòng thi tự sinh & loại kỳ thi */}
             <div className="cs-form-grid-2">
               <div className="cs-form-group">
-                <label className="cs-form-label">Phòng thi / Mã phòng *</label>
-                <input
-                  type="text"
-                  className="cs-form-input"
-                  value={generalInfo.room}
-                  onChange={(e) => setGeneralInfo({ ...generalInfo, room: e.target.value })}
-                  placeholder="VD: HA6 - P.305"
-                />
-              </div>
-
-              <div className="cs-form-group">
-                <label className="cs-form-label">Khoa / Bộ môn phụ trách</label>
-                <select
-                  className="cs-form-input"
-                  value={generalInfo.department}
-                  onChange={(e) => setGeneralInfo({ ...generalInfo, department: e.target.value })}
-                >
-                  <option value="KHOA CÔNG NGHỆ THÔNG TIN">KHOA CÔNG NGHỆ THÔNG TIN</option>
-                  <option value="KHOA LÝ LUẬN CHÍNH TRỊ">KHOA LÝ LUẬN CHÍNH TRỊ</option>
-                  <option value="KHOA ĐIỆN - ĐIỆN TỬ">KHOA ĐIỆN - ĐIỆN TỬ</option>
-                  <option value="KHOA TIẾNG ANH & NGOẠI NGỮ">KHOA TIẾNG ANH & NGOẠI NGỮ</option>
-                </select>
-              </div>
-
-              <div className="cs-form-group">
-                <label className="cs-form-label">Mã PIN phòng thi</label>
-                <input
-                  type="text"
-                  className="cs-form-input"
-                  value={generalInfo.pinCode}
-                  onChange={(e) => setGeneralInfo({ ...generalInfo, pinCode: e.target.value })}
-                  placeholder="VD: 6868"
-                />
+                <label className="cs-form-label">Mã phòng thi (Tự sinh) *</label>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    className="cs-form-input"
+                    style={{ flex: 1, fontWeight: 700, letterSpacing: '0.5px', color: '#0051D5' }}
+                    value={generalInfo.room}
+                    onChange={(e) => setGeneralInfo({ ...generalInfo, room: e.target.value.toUpperCase() })}
+                    placeholder="VD: PH-8X92A1"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setGeneralInfo({ ...generalInfo, room: generateAutoRoomCode() })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #D3E4FE',
+                      background: '#EFF4FF',
+                      color: '#0051D5',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                    title="Tạo mã phòng ngẫu nhiên mới"
+                  >
+                    Tạo lại mã
+                  </button>
+                </div>
+                <span style={{ fontSize: '12px', color: '#64748B', marginTop: '4px' }}>
+                  {generalInfo.sessionType === 'official'
+                    ? 'Kỳ thi chính thức: Phòng thi sẽ ẩn, thí sinh cần nhập đúng mã phòng này vào ô tìm kiếm để vào thi.'
+                    : 'Khảo sát & Thi thử: Phòng thi hiển thị công khai (public) trên trang Sinh viên.'}
+                </span>
               </div>
 
               <div className="cs-form-group">
@@ -1342,7 +1356,7 @@ export default function TeacherCreateSessionPage() {
               <div><strong>Đề thi liên kết:</strong> {selectedExam?.code} - {selectedExam?.title}</div>
               <div><strong>Hình thức đánh giá:</strong> {generalInfo.sessionType === 'official' ? 'Kỳ thi chính thức (Có giới hạn thời gian)' : timing.isUnlimitedTime ? 'Khảo sát & Thi thử (Không giới hạn thời gian)' : 'Khảo sát & Thi thử (Có giới hạn thời gian)'}</div>
               <div><strong>Tên ca thi:</strong> {generalInfo.title}</div>
-              <div><strong>Phòng thi:</strong> {generalInfo.room} ({generalInfo.department})</div>
+              <div><strong>Mã phòng thi:</strong> {generalInfo.room} ({generalInfo.sessionType === 'official' ? 'Tìm theo mã phòng' : 'Công khai Public'})</div>
               <div><strong>Thời lượng:</strong> {timing.isUnlimitedTime ? 'Không giới hạn thời gian (Tự do làm bài)' : `${timing.duration} phút`} ({timing.questionsCount} câu hỏi)</div>
               {timing.allowRetake && (
                 <div><strong>Số lần thi:</strong> {timing.isUnlimitedAttempts ? 'Không giới hạn số lần' : `${timing.maxAttempts} lần`}</div>
@@ -1351,7 +1365,6 @@ export default function TeacherCreateSessionPage() {
               <div><strong>Thời gian đóng phòng:</strong> {timing.isUnlimitedEndTime ? 'Không giới hạn (Vô thời hạn)' : timing.endTime.replace('T', ' ')}</div>
               <div><strong>Khóa toàn màn hình:</strong> {security.fullScreenLock ? 'Có' : 'Không'}</div>
               <div><strong>Xáo trộn câu hỏi & đáp án:</strong> {security.shuffleQuestions ? 'Bật' : 'Tắt'}</div>
-              <div><strong>Mã PIN phòng:</strong> {generalInfo.pinCode}</div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>

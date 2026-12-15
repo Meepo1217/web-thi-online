@@ -45,7 +45,6 @@ export default function AutoShuffleModal({ isOpen, onClose, subject = {} }) {
   const [examTitle, setExamTitle] = useState('');
   const [duration, setDuration] = useState(45);
   const [passScore, setPassScore] = useState(5);
-  const [examStatus, setExamStatus] = useState('draft');
 
   // Vị trí lưu đề thi trong Quản lý đề thi (Môn học & Chương đích)
   const [targetSubjects, setTargetSubjects] = useState([]);
@@ -485,7 +484,7 @@ export default function AutoShuffleModal({ isOpen, onClose, subject = {} }) {
         duration: Number(duration) || 45,
         pass_score:
           passScore === '' || Number.isNaN(Number(passScore)) ? 5 : Number(passScore),
-        status: examStatus,
+        status: 'published',
         variant_count: 1,
         shuffle_questions: true,
         shuffle_answers: true,
@@ -950,11 +949,11 @@ export default function AutoShuffleModal({ isOpen, onClose, subject = {} }) {
                     )}
                   </div>
 
-                  {/* Thời lượng, Điểm đạt, Trạng thái */}
+                  {/* Thời lượng, Điểm đạt */}
                   <div
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(3, 1fr)',
+                      gridTemplateColumns: 'repeat(2, 1fr)',
                       gap: '12px',
                     }}
                   >
@@ -994,18 +993,6 @@ export default function AutoShuffleModal({ isOpen, onClose, subject = {} }) {
                           setPassScore(Math.min(10, Math.max(0, Number(passScore))));
                         }}
                       />
-                    </div>
-
-                    <div className="asm-form-group">
-                      <label className="asm-label">Trạng thái sau khi trộn</label>
-                      <select
-                        className="asm-select"
-                        value={examStatus}
-                        onChange={(e) => setExamStatus(e.target.value)}
-                      >
-                        <option value="draft">Lưu bản nháp</option>
-                        <option value="published">Xuất bản ngay</option>
-                      </select>
                     </div>
                   </div>
                 </div>

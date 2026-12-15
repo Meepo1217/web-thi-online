@@ -17,8 +17,7 @@ const DIFF_META = {
 };
 
 const STATUS_LABELS = {
-  published: 'ĐÃ XUẤT BẢN',
-  draft: 'BẢN NHÁP',
+  published: 'SẴN SÀNG',
   archived: 'LƯU TRỮ',
 };
 
@@ -140,7 +139,7 @@ export default function ExamDetail() {
       : 'Chưa phân môn';
     const durationVal = apiExam?.duration ?? passedExam?.durationMinutes ?? 45;
     const passScore = apiExam?.pass_score ?? 5;
-    const statusText = STATUS_LABELS[apiExam?.status || passedExam?.status] || 'BẢN NHÁP';
+    const statusText = STATUS_LABELS[apiExam?.status || passedExam?.status] || 'SẴN SÀNG';
     const updatedDate = apiExam?.updated_at
       ? `Cập nhật: ${new Date(apiExam.updated_at).toLocaleDateString('vi-VN')}`
       : '';

@@ -83,7 +83,7 @@ class ExamResult extends Model
      */
     public function isCompleted(): bool
     {
-        return in_array($this->status, ['submitted', 'auto_submitted'], true);
+        return in_array($this->status, ['submitted', 'auto_submitted', 'graded', 'disqualified'], true);
     }
 
     /**

@@ -100,7 +100,11 @@ class ExamSessionService extends BaseService
         return DB::transaction(function () use ($actor, $exam, $data): ExamSession {
             $accessCode = isset($data['access_code']) && trim((string) $data['access_code']) !== ''
                 ? strtoupper(trim((string) $data['access_code']))
-                : $this->generateUniqueAccessCode();
+                : null;
+
+            $room = isset($data['room']) && trim((string) $data['room']) !== ''
+                ? strtoupper(trim((string) $data['room']))
+                : $this->generateUniqueRoomCode();
 
             $startTime = isset($data['start_time']) && $data['start_time'] !== '' ? Carbon::parse($data['start_time']) : now();
             $endTime = isset($data['end_time']) && $data['end_time'] !== '' ? Carbon::parse($data['end_time']) : null;
@@ -112,14 +116,17 @@ class ExamSessionService extends BaseService
                 $exam->update(['status' => ExamStatus::Published->value]);
             }
 
+            $sessionType = (string) ($data['session_type'] ?? 'official');
+            $visibility = (string) ($data['visibility'] ?? ($sessionType === 'official' ? 'pin' : 'public'));
+
             $session = ExamSession::create([
                 'exam_id' => $exam->id,
                 'created_by' => $actor->id,
                 'title' => trim((string) $data['title']),
-                'room' => isset($data['room']) && trim((string) $data['room']) !== '' ? trim((string) $data['room']) : null,
+                'room' => $room,
                 'department' => isset($data['department']) && trim((string) $data['department']) !== '' ? trim((string) $data['department']) : null,
-                'session_type' => (string) ($data['session_type'] ?? 'official'),
-                'visibility' => (string) ($data['visibility'] ?? 'pin'),
+                'session_type' => $sessionType,
+                'visibility' => $visibility,
                 'access_code' => $accessCode,
                 'duration' => (int) ($data['duration'] ?? $exam->duration ?? 45),
                 'is_unlimited_time' => (bool) ($data['is_unlimited_time'] ?? false),
@@ -217,6 +224,8 @@ class ExamSessionService extends BaseService
                 'end_time' => now(),
             ]);
 
+            $isLate = $session->end_time !== null && now()->gt($session->end_time);
+
             $inProgress = $session->results()
                 ->where('status', ExamResultStatus::InProgress->value)
                 ->get();
@@ -224,7 +233,7 @@ class ExamSessionService extends BaseService
             foreach ($inProgress as $result) {
                 $this->gradingService->gradeResult($result, [
                     'status' => ExamResultStatus::AutoSubmitted->value,
-                    'is_late_auto_submit' => true,
+                    'is_late_auto_submit' => $isLate,
                 ]);
             }
 
@@ -259,6 +268,15 @@ class ExamSessionService extends BaseService
         }
 
         return ExamSessionStatus::Scheduled->value;
+    }
+
+    private function generateUniqueRoomCode(): string
+    {
+        do {
+            $room = 'PH-'.strtoupper(Str::random(6));
+        } while (ExamSession::query()->where('room', $room)->exists());
+
+        return $room;
     }
 
     private function generateUniqueAccessCode(): string

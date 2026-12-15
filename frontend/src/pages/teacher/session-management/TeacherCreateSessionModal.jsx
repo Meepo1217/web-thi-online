@@ -22,7 +22,6 @@ export default function TeacherCreateSessionModal({
     questions: '40 câu',
     studentsCount: '45 thí sinh',
     allowedClass: '12A1',
-    pinCode: '6868',
     mode: 'Trực tuyến',
     school: 'Đại học Kinh doanh và Công nghệ Hà Nội',
     category: 'upcoming',
@@ -178,8 +177,8 @@ export default function TeacherCreateSessionModal({
               </div>
             </div>
 
-            {/* Thời lượng & Số câu hỏi & Mã PIN */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '14px' }}>
+            {/* Thời lượng & Số câu hỏi */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label style={{ fontSize: '13px', fontWeight: 600, color: '#0B1C30' }}>
                   Thời lượng
@@ -219,29 +218,6 @@ export default function TeacherCreateSessionModal({
                     borderRadius: '6px',
                     background: '#F8F9FF',
                     fontSize: '13.5px'
-                  }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label style={{ fontSize: '13px', fontWeight: 600, color: '#0B1C30' }}>
-                  Mã PIN phòng thi
-                </label>
-                <input
-                  type="text"
-                  name="pinCode"
-                  value={formData.pinCode}
-                  onChange={handleChange}
-                  placeholder="6868"
-                  style={{
-                    padding: '9px 12px',
-                    border: '1px solid #DCE9FF',
-                    borderRadius: '6px',
-                    background: '#F8F9FF',
-                    fontSize: '13.5px',
-                    fontWeight: 700,
-                    letterSpacing: '1px',
-                    color: '#0051D5'
                   }}
                 />
               </div>

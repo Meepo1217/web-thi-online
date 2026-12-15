@@ -2,8 +2,7 @@ import React from 'react';
 import { IconFileText } from '../../../../components/ui/icons';
 
 const STATUS_BADGE = {
-  published: 'ĐÃ XUẤT BẢN',
-  draft: 'BẢN NHÁP',
+  published: 'SẴN SÀNG',
   archived: 'LƯU TRỮ',
 };
 
@@ -27,7 +26,7 @@ export default function ExamEditMetadataCard({
         </div>
 
         <span className="ee-badge-status-editing">
-          {STATUS_BADGE[examInfo.status] || 'ĐANG CHỈNH SỬA'}
+          {STATUS_BADGE[examInfo.status] || 'SẴN SÀNG'}
         </span>
       </div>
 

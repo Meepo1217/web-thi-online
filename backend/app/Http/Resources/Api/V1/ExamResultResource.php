@@ -33,11 +33,15 @@ class ExamResultResource extends JsonResource
             'user_agent' => $this->user_agent,
             'violation_count' => $this->violation_count,
             'violations_count' => $this->whenCounted('violations'),
+            'total_questions' => $this->whenCounted('resultQuestions'),
+            'correct_count' => $this->whenCounted('correct_answers_count'),
+            'wrong_count' => $this->whenCounted('wrong_answers_count'),
             'student' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user->id,
                 'name' => $this->user->name,
                 'email' => $this->user->email,
                 'student_code' => $this->user->student_code,
+                'class_room' => $this->user->class_room,
             ]),
             'exam' => $this->whenLoaded('exam', fn () => [
                 'id' => $this->exam->id,

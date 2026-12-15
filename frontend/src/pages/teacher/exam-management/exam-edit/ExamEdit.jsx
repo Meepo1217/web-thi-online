@@ -80,7 +80,7 @@ export default function ExamEdit() {
     duration: passedExam?.duration ?? 45,
     passScore: passedExam?.pass_score ?? 5,
     description: passedExam?.description || '',
-    status: passedExam?.status || 'draft',
+    status: passedExam?.status || 'published',
   });
 
   const [questions, setQuestions] = useState([]);
@@ -128,7 +128,7 @@ export default function ExamEdit() {
         duration: data.duration ?? 45,
         passScore: data.pass_score ?? 5,
         description: data.description || '',
-        status: data.status || 'draft',
+        status: data.status || 'published',
       });
 
       const loaded = Array.isArray(data.questions)
@@ -378,6 +378,7 @@ export default function ExamEdit() {
         description: examInfo.description?.trim() || null,
         duration: durationNum,
         pass_score: Number(examInfo.passScore ?? 5),
+        status: 'published',
       });
 
       // 2. Đồng bộ nội dung câu hỏi nếu có sửa trực tiếp hoặc tạo câu mới chưa có questionId
@@ -465,9 +466,8 @@ export default function ExamEdit() {
     setIsSaving(true);
     try {
       const targetExamId = examInfo.id || examId;
-      await examService.updateExamStatus(targetExamId, 'published');
       setExamInfo((prev) => ({ ...prev, status: 'published' }));
-      showAlert('success', 'Đề thi đã được lưu và xuất bản thành công!');
+      showAlert('success', 'Đề thi đã được lưu thành công!');
       setTimeout(() => {
         const resolvedSub = subjectId || examInfo.subjectId;
         navigate(

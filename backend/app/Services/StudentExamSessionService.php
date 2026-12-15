@@ -61,16 +61,22 @@ class StudentExamSessionService extends BaseService
 
         $durationMinutes = $session->effectiveDurationMinutes();
 
+        $hasTeacherBlockedAttempt = $results->contains(
+            fn (ExamResult $result): bool => $result->status === 'disqualified'
+        );
+
         /** @var ExamResult|null $inProgressResult */
-        $inProgressResult = $results->first(function (ExamResult $result) use ($session, $durationMinutes, $referenceTime): bool {
-            if ($result->status !== 'in_progress') {
-                return false;
-            }
+        $inProgressResult = $availabilityStatus === 'open'
+            ? $results->first(function (ExamResult $result) use ($session, $durationMinutes, $referenceTime): bool {
+                if ($result->status !== 'in_progress') {
+                    return false;
+                }
 
-            $deadline = self::resolveAttemptDeadline($result, $session, $durationMinutes);
+                $deadline = self::resolveAttemptDeadline($result, $session, $durationMinutes);
 
-            return $deadline === null || $deadline->gt($referenceTime);
-        });
+                return $deadline === null || $deadline->gt($referenceTime);
+            })
+            : null;
 
         $completedResults = $results->filter(fn (ExamResult $result): bool => $result->isCompleted());
         $completedCount = $completedResults->count();
@@ -80,6 +86,7 @@ class StudentExamSessionService extends BaseService
 
         $hasInProgress = $inProgressResult !== null;
         $canStartNew = $availabilityStatus === 'open'
+            && ! $hasTeacherBlockedAttempt
             && ($maxAttempts === null || $attemptsUsed < $maxAttempts);
         $canStart = $hasInProgress || $canStartNew;
 
@@ -87,7 +94,8 @@ class StudentExamSessionService extends BaseService
         if (! $canStart) {
             $startBlockReason = match (true) {
                 $availabilityStatus === 'upcoming' => 'Bài thi chưa đến thời gian mở phòng.',
-                $availabilityStatus === 'closed' => 'Phòng thi đã đóng hoặc hết thời gian làm bài.',
+                $availabilityStatus === 'closed' => 'Phòng thi đã thu bài / đóng, không thể làm bài được nữa.',
+                $hasTeacherBlockedAttempt => 'Bạn đã bị đình chỉ thi tại phòng thi này.',
                 $maxAttempts !== null && $attemptsUsed >= $maxAttempts => 'Bạn đã sử dụng hết số lượt làm bài cho phép.',
                 default => 'Không thể bắt đầu bài thi ở thời điểm hiện tại.',
             };
