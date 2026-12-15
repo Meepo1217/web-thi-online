@@ -47,9 +47,9 @@ class ExamSessionRepository extends BaseRepository implements ExamSessionReposit
         ?CarbonInterface $now = null,
     ): LengthAwarePaginator {
         $referenceTime = $now ?? now();
-        $query = $this->baseVisibleQuery($student, $referenceTime, false);
-
         $search = isset($filters['search']) ? trim((string) $filters['search']) : '';
+        $query = $this->baseVisibleQuery($student, $referenceTime, false, $search);
+
         if ($search !== '') {
             $query->where(function (Builder $searchQuery) use ($search): void {
                 $this->applyCaseInsensitiveLike($searchQuery, 'title', $search, 'and');
@@ -100,7 +100,7 @@ class ExamSessionRepository extends BaseRepository implements ExamSessionReposit
 
         return $query
             ->orderByRaw(
-                "CASE WHEN status IN ('published', 'active') AND (start_time IS NULL OR start_time <= ?) AND (end_time IS NULL OR end_time >= ?) THEN 0 WHEN status IN ('published', 'active') AND start_time > ? THEN 1 ELSE 2 END",
+                "CASE WHEN status IN ('published', 'active', 'ongoing', 'scheduled') AND (start_time IS NULL OR start_time <= ?) AND (end_time IS NULL OR end_time >= ?) THEN 0 WHEN status IN ('published', 'active', 'ongoing', 'scheduled') AND start_time > ? THEN 1 ELSE 2 END",
                 [$nowSql, $nowSql, $nowSql],
             )
             ->orderBy('start_time')
@@ -145,7 +145,7 @@ class ExamSessionRepository extends BaseRepository implements ExamSessionReposit
                     ]);
                 },
             ])
-            ->where('visibility', 'public')
+            ->whereIn('visibility', ['public', 'pin'])
             ->where('status', '!=', 'draft')
             ->whereKey($examSessionId)
             ->first();
@@ -162,6 +162,7 @@ class ExamSessionRepository extends BaseRepository implements ExamSessionReposit
         User $student,
         CarbonInterface $now,
         bool $includeAnswerStats,
+        string $search = '',
     ): Builder {
         return $this->model->newQuery()
             ->with([
@@ -194,7 +195,25 @@ class ExamSessionRepository extends BaseRepository implements ExamSessionReposit
                     }
                 },
             ])
-            ->where('visibility', 'public')
+            ->where(function (Builder $visibilityModeQuery) use ($search, $student): void {
+                $visibilityModeQuery->where('visibility', 'public');
+
+                // Kỳ thi chính thức (visibility = 'pin'): chỉ hiện khi thí sinh tìm đúng mã phòng thi (hoặc đã từng tham gia)
+                if ($search !== '') {
+                    $normalizedSearch = mb_strtolower($search, 'UTF-8');
+                    $visibilityModeQuery->orWhere(function (Builder $roomLookupQuery) use ($normalizedSearch): void {
+                        $roomLookupQuery->where('visibility', 'pin')
+                            ->whereRaw('LOWER(TRIM(room)) = ?', [$normalizedSearch]);
+                    });
+                }
+
+                $visibilityModeQuery->orWhere(function (Builder $participatedPinQuery) use ($student): void {
+                    $participatedPinQuery->where('visibility', 'pin')
+                        ->whereHas('results', function (Builder $resultQuery) use ($student): void {
+                            $resultQuery->where('user_id', $student->id);
+                        });
+                });
+            })
             ->where(function (Builder $visibilityQuery) use ($student, $now): void {
                 $visibilityQuery
                     ->where(function (Builder $activePublished) use ($now): void {
@@ -205,7 +224,7 @@ class ExamSessionRepository extends BaseRepository implements ExamSessionReposit
                             });
                     })
                     ->orWhere(function (Builder $takenSession) use ($student): void {
-                        $takenSession->whereIn('status', ['published', 'active', 'closed', 'ended'])
+                        $takenSession->whereIn('status', ['published', 'active', 'ongoing', 'scheduled', 'closed', 'ended'])
                             ->whereHas('results', function (Builder $resultQuery) use ($student): void {
                                 $resultQuery->where('user_id', $student->id);
                             });

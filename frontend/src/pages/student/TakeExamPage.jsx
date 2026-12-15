@@ -264,6 +264,36 @@ export default function TakeExamPage({
     return () => window.clearInterval(timer)
   }, [attempt, isInteractionLocked, submitToServer])
 
+  // Đồng bộ trạng thái ca thi định kỳ: nếu Giảng viên thu bài / kết thúc ca thi -> tự chuyển sang màn hình kết quả
+  useEffect(() => {
+    const currentAttemptId = attempt?.attempt_id || attempt?.id || propAttemptId
+    if (!attempt || !currentAttemptId || isInteractionLocked || isSubmitting) {
+      return undefined
+    }
+
+    let cancelled = false
+    const pollTimer = window.setInterval(() => {
+      if (cancelled || isSubmittingRef.current || autoSubmitTriggeredRef.current) {
+        return
+      }
+      studentExamApi.getAttempt(currentAttemptId).catch((err) => {
+        if (cancelled || autoSubmitTriggeredRef.current) return
+        const errorCode = err?.data?.error_code
+        if (errorCode === 'AttemptCompleted' || errorCode === 'Time Out' || errorCode === 'TimeOut') {
+          autoSubmitTriggeredRef.current = true
+          setIsInteractionLocked(true)
+          setActionBanner(err?.message || 'Bài thi đã được thu. Đang hiển thị kết quả...')
+          submitToServer({ forceSubmit: true })
+        }
+      })
+    }, 8000)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(pollTimer)
+    }
+  }, [attempt, isInteractionLocked, isSubmitting, propAttemptId, submitToServer])
+
   const handleTimeoutFromAction = useCallback(
     (err, fallbackText) => {
       setIsInteractionLocked(true)

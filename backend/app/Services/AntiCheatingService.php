@@ -366,4 +366,29 @@ class AntiCheatingService extends BaseService
             ]);
         });
     }
+
+    /**
+     * Giám thị thu bài trực tiếp một thí sinh đang làm dở và chấm điểm ngay.
+     */
+    public function collectAttempt(User $actor, ExamResult $result): ExamResult
+    {
+        return DB::transaction(function () use ($actor, $result): ExamResult {
+            $lockedResult = ExamResult::query()->lockForUpdate()->findOrFail($result->id);
+
+            if ($lockedResult->status !== ExamResultStatus::InProgress->value) {
+                return $lockedResult->fresh()->load(['user:id,name,email,student_code', 'session', 'exam', 'violations']);
+            }
+
+            $lockedResult->violations()->create([
+                'type' => ViolationType::TeacherWarning->value,
+                'detail' => "[THU BÀI TRỰC TIẾP - {$actor->name}] Giám thị thu bài làm ngay.",
+                'occurred_at' => now(),
+            ]);
+
+            return $this->gradingService->gradeResult($lockedResult, [
+                'status' => ExamResultStatus::AutoSubmitted->value,
+                'is_late_auto_submit' => false,
+            ]);
+        });
+    }
 }

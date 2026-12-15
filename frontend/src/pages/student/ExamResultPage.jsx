@@ -157,6 +157,9 @@ export default function ExamResultPage({ exam, onBack, onRetake, isTeacherView =
         skipCount: Number(exam?.skipCount ?? 0),
         totalQuestions: Number(exam?.totalQuestions ?? 0),
         status: exam?.status || 'submitted',
+        rawScore: exam?.rawScore ?? null,
+        penaltyPercent: Number(exam?.penaltyPercent ?? 0),
+        violationCount: Number(exam?.violationCount ?? 0),
         allowReviewQuestions: exam?.allowReviewQuestions ?? true,
         allowReviewSolutions: exam?.allowReviewSolutions ?? true,
       }
@@ -310,9 +313,11 @@ export default function ExamResultPage({ exam, onBack, onRetake, isTeacherView =
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <span>
-                  {currentExam.status === 'auto_submitted'
-                    ? 'Hết giờ (Tự động thu bài)'
-                    : 'Nộp bài đúng giờ'}
+                  {currentExam.status === 'disqualified'
+                    ? 'Đình chỉ thi'
+                    : currentExam.status === 'auto_submitted'
+                      ? 'Đã thu bài tự động'
+                      : 'Nộp bài đúng giờ'}
                 </span>
               </div>
             </div>
@@ -323,6 +328,24 @@ export default function ExamResultPage({ exam, onBack, onRetake, isTeacherView =
                 <span className="score-big-number">{currentExam.totalScore}</span>
                 <span className="score-scale-number">/ {currentExam.maxScore}</span>
               </div>
+              {(currentExam.violationCount > 0 || currentExam.penaltyPercent > 0) && (
+                <div
+                  style={{
+                    marginTop: '8px',
+                    padding: '6px 10px',
+                    borderRadius: '6px',
+                    background: '#FEF2F2',
+                    border: '1px solid #FECACA',
+                    color: '#991B1B',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                  }}
+                >
+                  {currentExam.rawScore !== null ? `Điểm gốc: ${currentExam.rawScore} • ` : ''}
+                  Vi phạm: {currentExam.violationCount} lần
+                  {currentExam.penaltyPercent > 0 ? ` • Trừ ${currentExam.penaltyPercent}%` : ''}
+                </div>
+              )}
             </div>
 
             <div className="result-candidate-info-line">

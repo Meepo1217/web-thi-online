@@ -164,7 +164,7 @@ export default function StudentDashboardPage({ onSelectExam }) {
                 ref={searchInputRef}
                 type="text"
                 className="search-input-field"
-                placeholder="Tìm kiếm bài thi, môn học, giáo viên hoặc mã đề..."
+                placeholder="Nhập mã phòng thi chính thức hoặc tìm bài thi công khai..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
               />

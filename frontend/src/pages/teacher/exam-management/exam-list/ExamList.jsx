@@ -27,13 +27,12 @@ import '../../question-bank/question-list/question-list.css';
 import '../../question-bank/question-delete/question-delete.css';
 
 const STATUS_BADGE = {
-  published: { level: 'ĐÃ XUẤT BẢN', levelType: 'van-dung' },
-  draft: { level: 'BẢN NHÁP', levelType: 'thong-hieu' },
+  published: { level: 'SẴN SÀNG', levelType: 'van-dung' },
   archived: { level: 'LƯU TRỮ', levelType: 'nhan-biet' },
 };
 
 function mapExamToCard(exam) {
-  const badge = STATUS_BADGE[exam.status] || STATUS_BADGE.draft;
+  const badge = STATUS_BADGE[exam.status] || STATUS_BADGE.published;
   return {
     id: exam.id,
     code: exam.code || `#EX-${exam.id}`,
@@ -42,13 +41,13 @@ function mapExamToCard(exam) {
     duration: `${exam.duration} phút`,
     durationMinutes: exam.duration,
     questionCount: exam.total_questions ?? exam.exam_questions_count ?? 0,
-    status: exam.status,
+    status: exam.status || 'published',
     level: badge.level,
     levelType: badge.levelType,
     tags: [
       exam.subject?.code,
       exam.chapter?.name,
-      exam.status === 'published' ? 'Sẵn sàng' : exam.status === 'archived' ? 'Lưu trữ' : 'Bản nháp',
+      exam.status === 'archived' ? 'Lưu trữ' : 'Sẵn sàng',
     ].filter(Boolean),
     author: exam.creator?.name || 'Giảng viên',
     date: exam.created_at ? new Date(exam.created_at).toLocaleDateString('vi-VN') : '',

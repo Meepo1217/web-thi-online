@@ -86,6 +86,7 @@ Route::prefix('v1/teacher')
         Route::get('results/sessions/{examSession}', [TeacherResultController::class, 'sessionResults']);
         Route::get('results/{examResult}/violations', [ExamViolationController::class, 'indexByResult']);
         Route::post('results/{examResult}/warn', [ExamViolationController::class, 'warn']);
+        Route::post('results/{examResult}/collect', [ExamViolationController::class, 'collect']);
         Route::post('results/{examResult}/disqualify', [ExamViolationController::class, 'disqualify']);
         Route::get('results/{examResult}', [TeacherResultController::class, 'show']);
         Route::get('dashboard', [TeacherDashboardController::class, 'index']);

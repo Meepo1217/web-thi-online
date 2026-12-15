@@ -10,9 +10,8 @@ export const EXAM_SUBJECT_INFO = {
 
 export const EXAM_FILTER_OPTIONS = {
   levels: [
-    { value: 'all', label: 'Trạng thái đề thi' },
-    { value: 'van-dung', label: 'Đã xuất bản' },
-    { value: 'thong-hieu', label: 'Bản nháp' },
+    { value: 'all', label: 'Tất cả đề thi' },
+    { value: 'van-dung', label: 'Sẵn sàng' },
     { value: 'nhan-biet', label: 'Lưu trữ' },
   ],
 };

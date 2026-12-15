@@ -24,10 +24,10 @@ export default function ExamEditBottomBar({
   return (
     <footer className="ee-bottom-bar" aria-label="Thao tác hoàn thiện đề thi">
       <div className="ee-bottom-container">
-        {/* Bên trái: Trạng thái tự động lưu */}
+        {/* Bên trái: Trạng thái lưu */}
         <div className="ee-bottom-status-left">
           <span className="ee-autosave-dot" aria-hidden="true" />
-          <span>Tự động lưu nháp: {lastSavedTime}</span>
+          <span>Cập nhật lần cuối: {lastSavedTime}</span>
         </div>
 
         {/* Bên phải: Nút Câu trước, Câu tiếp theo, Lưu & Xuất bản */}
@@ -58,10 +58,10 @@ export default function ExamEditBottomBar({
             type="button"
             className="ee-bottom-btn-publish"
             onClick={onPublish}
-            title="Lưu tất cả thay đổi và xuất bản đề thi cho học sinh"
+            title="Lưu toàn bộ thay đổi của đề thi"
           >
             <IconCheck width={14} height={14} color="#FFFFFF" />
-            <span>Lưu &amp; Xuất bản đề</span>
+            <span>Lưu đề thi</span>
           </button>
         </div>
       </div>

@@ -52,7 +52,29 @@ class StudentExamService extends BaseService
             );
         }
 
+        $availabilityStatus = $session->resolveAvailabilityStatus($referenceTime);
+        if ($availabilityStatus === 'upcoming') {
+            throw new ExamDomainException(
+                'Bài thi chưa đến thời gian mở phòng.',
+                'SessionNotOpen',
+                409,
+            );
+        }
+
         $existingInProgress = $this->examResultRepository->findInProgressForStudentInSession($session->id, $student->id);
+
+        if ($availabilityStatus !== 'open') {
+            if ($existingInProgress !== null) {
+                $this->submissionService->autoSubmitAttempt($existingInProgress, $session->end_time ?? $referenceTime);
+            }
+
+            throw new ExamDomainException(
+                'Phòng thi đã thu bài / đóng, không thể làm bài được nữa.',
+                'SessionClosed',
+                409,
+            );
+        }
+
         if ($existingInProgress !== null) {
             $deadline = StudentExamSessionService::resolveAttemptDeadline(
                 $existingInProgress,
@@ -73,18 +95,15 @@ class StudentExamService extends BaseService
             }
         }
 
-        $availabilityStatus = $session->resolveAvailabilityStatus($referenceTime);
-        if ($availabilityStatus === 'upcoming') {
-            throw new ExamDomainException(
-                'Bài thi chưa đến thời gian mở phòng.',
-                'SessionNotOpen',
-                409,
-            );
-        }
+        $hasDisqualified = ExamResult::query()
+            ->where('exam_session_id', $session->id)
+            ->where('user_id', $student->id)
+            ->where('status', 'disqualified')
+            ->exists();
 
-        if ($availabilityStatus !== 'open') {
+        if ($hasDisqualified) {
             throw new ExamDomainException(
-                'Phòng thi đã đóng hoặc hết thời gian làm bài.',
+                'Bạn đã bị đình chỉ thi tại phòng thi này.',
                 'SessionClosed',
                 409,
             );
@@ -422,6 +441,21 @@ class StudentExamService extends BaseService
         $session = $attempt->examSession;
         if ($session === null) {
             return;
+        }
+
+        if (in_array($session->status, ['closed', 'ended'], true)) {
+            $graded = $this->submissionService->autoSubmitAttempt($attempt, $session->end_time ?? $referenceTime);
+
+            throw new ExamDomainException(
+                'Ca thi đã thu bài và kết thúc. Không thể tiếp tục làm bài.',
+                'AttemptCompleted',
+                409,
+                [
+                    'attempt_id' => $graded->id,
+                    'status' => $graded->status,
+                    'score' => $graded->score !== null ? round((float) $graded->score, 2) : 0.0,
+                ],
+            );
         }
 
         $deadline = StudentExamSessionService::resolveAttemptDeadline(

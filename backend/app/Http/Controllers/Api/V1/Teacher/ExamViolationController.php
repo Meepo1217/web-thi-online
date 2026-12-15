@@ -13,6 +13,7 @@ use App\Models\ExamSession;
 use App\Services\AntiCheatingService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class ExamViolationController extends Controller
@@ -130,6 +131,24 @@ class ExamViolationController extends Controller
             $zeroScore
                 ? 'Đã đình chỉ thí sinh và chốt 0.00 điểm.'
                 : 'Đã đình chỉ thí sinh và chốt điểm theo tỷ lệ phạt vi phạm.'
+        );
+    }
+
+    /**
+     * Giám thị thu bài trực tiếp 1 thí sinh đang làm dở và chấm điểm ngay.
+     */
+    public function collect(Request $request, ExamResult $examResult): JsonResponse
+    {
+        Gate::authorize('view', $examResult);
+
+        $updated = $this->antiCheatingService->collectAttempt(
+            $request->user(),
+            $examResult
+        );
+
+        return $this->successResponse(
+            new ExamResultResource($updated),
+            'Đã thu bài và chấm điểm cho thí sinh.'
         );
     }
 }

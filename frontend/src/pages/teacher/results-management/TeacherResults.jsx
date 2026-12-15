@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { Link } from '../../../shims/react-router-dom';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { Link, useLocation } from '../../../shims/react-router-dom';
 import {
   IconSearch,
   IconExcel,
@@ -7,19 +7,16 @@ import {
   IconFileText,
   IconCheck,
   IconTrendUp,
-  IconSparkles,
-  IconCalendar,
-  IconClock,
-  IconFilter
+  IconSparkles
 } from '../../../components/ui/icons';
-import TeacherResultDetailModal from './TeacherResultDetailModal';
 import ExamResultPage from '../../student/ExamResultPage';
 import { resultService } from '../../../services/resultService';
 import { getApiErrorMessage } from '../../../services/apiClient';
 import './teacher-results.css';
 
-function computeRank(score) {
-  if (score === null || score === undefined) return 'Đang thi';
+function computeRank(score, status) {
+  if (status === 'disqualified') return 'Đình chỉ thi';
+  if (status === 'in_progress' || score === null || score === undefined) return 'Đang thi';
   if (score >= 9.0) return 'Xuất sắc';
   if (score >= 8.0) return 'Giỏi';
   if (score >= 6.5) return 'Khá';
@@ -34,440 +31,23 @@ function formatDurationSeconds(seconds) {
   return `${mins} phút ${secs} giây`;
 }
 
-// Dữ liệu các kỳ thi đã kết thúc và danh sách sinh viên đã nộp bài
-const INITIAL_FINISHED_SESSIONS = [
-  {
-    id: 'SES-HA5',
-    sessionCode: 'HA5 - Ca 15:00',
-    title: 'Đề thi thử THPT Quốc Gia - Môn Toán',
-    room: 'HA5 - P.302',
-    department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-    date: '24/10/2026',
-    timeWindow: '15:00 - 15:50',
-    duration: '50 phút',
-    questionsCount: 50,
-    totalStudents: 45,
-    submittedCount: 45,
-    gpa: 8.5,
-    passRate: '98%',
-    maxScore: 9.6,
-    submissions: [
-      {
-        id: 'SUB-001',
-        studentName: 'Đặng Mai Anh',
-        studentMssv: '2024HUBT102',
-        className: '12A1',
-        submittedAt: '15:42 - 24/10/2026',
-        durationSpent: '41 phút 40 giây',
-        correctCount: 43,
-        wrongCount: 5,
-        skipCount: 2,
-        totalQuestions: 50,
-        score: 8.6,
-        rank: 'Giỏi'
-      },
-      {
-        id: 'SUB-002',
-        studentName: 'Nguyễn Văn Minh',
-        studentMssv: '2024HUBT088',
-        className: '12A1',
-        submittedAt: '15:38 - 24/10/2026',
-        durationSpent: '38 phút 15 giây',
-        correctCount: 46,
-        wrongCount: 4,
-        skipCount: 0,
-        totalQuestions: 50,
-        score: 9.2,
-        rank: 'Xuất sắc'
-      },
-      {
-        id: 'SUB-003',
-        studentName: 'Trần Bảo Ngọc',
-        studentMssv: '2024HUBT115',
-        className: '12A2',
-        submittedAt: '15:44 - 24/10/2026',
-        durationSpent: '44 phút 02 giây',
-        correctCount: 37,
-        wrongCount: 10,
-        skipCount: 3,
-        totalQuestions: 50,
-        score: 7.4,
-        rank: 'Khá'
-      },
-      {
-        id: 'SUB-004',
-        studentName: 'Lê Hoàng Nam',
-        studentMssv: '2024HUBT042',
-        className: '12A1',
-        submittedAt: '15:40 - 24/10/2026',
-        durationSpent: '40 phút 10 giây',
-        correctCount: 40,
-        wrongCount: 8,
-        skipCount: 2,
-        totalQuestions: 50,
-        score: 8.0,
-        rank: 'Giỏi'
-      },
-      {
-        id: 'SUB-008',
-        studentName: 'Hoàng Anh Tuấn',
-        studentMssv: '2024HUBT189',
-        className: '12A1',
-        submittedAt: '15:32 - 24/10/2026',
-        durationSpent: '32 phút 45 giây',
-        correctCount: 48,
-        wrongCount: 2,
-        skipCount: 0,
-        totalQuestions: 50,
-        score: 9.6,
-        rank: 'Xuất sắc'
-      },
-      {
-        id: 'SUB-009',
-        studentName: 'Đinh Phương Linh',
-        studentMssv: '2024HUBT203',
-        className: '12A2',
-        submittedAt: '15:45 - 24/10/2026',
-        durationSpent: '43 phút 12 giây',
-        correctCount: 42,
-        wrongCount: 6,
-        skipCount: 2,
-        totalQuestions: 50,
-        score: 8.4,
-        rank: 'Giỏi'
-      },
-      {
-        id: 'SUB-010',
-        studentName: 'Ngô Thùy Trang',
-        studentMssv: '2024HUBT144',
-        className: '12A1',
-        submittedAt: '15:39 - 24/10/2026',
-        durationSpent: '39 phút 20 giây',
-        correctCount: 45,
-        wrongCount: 5,
-        skipCount: 0,
-        totalQuestions: 50,
-        score: 9.0,
-        rank: 'Xuất sắc'
-      },
-      {
-        id: 'SUB-011',
-        studentName: 'Bùi Quang Huy',
-        studentMssv: '2024HUBT167',
-        className: '12A3',
-        submittedAt: '15:48 - 24/10/2026',
-        durationSpent: '46 phút 50 giây',
-        correctCount: 34,
-        wrongCount: 12,
-        skipCount: 4,
-        totalQuestions: 50,
-        score: 6.8,
-        rank: 'Khá'
-      }
-    ]
-  },
-  {
-    id: 'SES-HB2',
-    sessionCode: 'HB2 - Ca 08:00',
-    title: 'Kiểm tra 1 tiết Đại số 12 - Chương 1',
-    room: 'HB2 - P.201',
-    department: 'KHOA KHOA HỌC CƠ BẢN',
-    date: '23/10/2026',
-    timeWindow: '08:00 - 08:45',
-    duration: '45 phút',
-    questionsCount: 50,
-    totalStudents: 42,
-    submittedCount: 42,
-    gpa: 7.4,
-    passRate: '90%',
-    maxScore: 9.2,
-    submissions: [
-      {
-        id: 'SUB-005',
-        studentName: 'Phạm Quỳnh Chi',
-        studentMssv: '2024HUBT156',
-        className: '12A3',
-        submittedAt: '08:41 - 23/10/2026',
-        durationSpent: '41 phút 00 giây',
-        correctCount: 33,
-        wrongCount: 12,
-        skipCount: 5,
-        totalQuestions: 50,
-        score: 6.5,
-        rank: 'Khá'
-      },
-      {
-        id: 'SUB-006',
-        studentName: 'Vũ Đức Thịnh',
-        studentMssv: '2024HUBT099',
-        className: '12A2',
-        submittedAt: '08:35 - 23/10/2026',
-        durationSpent: '35 phút 20 giây',
-        correctCount: 45,
-        wrongCount: 4,
-        skipCount: 1,
-        totalQuestions: 50,
-        score: 8.9,
-        rank: 'Giỏi'
-      },
-      {
-        id: 'SUB-007',
-        studentName: 'Đỗ Thảo Vy',
-        studentMssv: '2024HUBT073',
-        className: '12B1',
-        submittedAt: '08:43 - 23/10/2026',
-        durationSpent: '43 phút 10 giây',
-        correctCount: 29,
-        wrongCount: 16,
-        skipCount: 5,
-        totalQuestions: 50,
-        score: 5.8,
-        rank: 'Trung bình'
-      },
-      {
-        id: 'SUB-012',
-        studentName: 'Trần Thùy Dung',
-        studentMssv: '2024HUBT058',
-        className: '12A2',
-        submittedAt: '08:38 - 23/10/2026',
-        durationSpent: '38 phút 00 giây',
-        correctCount: 41,
-        wrongCount: 7,
-        skipCount: 2,
-        totalQuestions: 50,
-        score: 8.2,
-        rank: 'Giỏi'
-      },
-      {
-        id: 'SUB-013',
-        studentName: 'Nguyễn Thế Anh',
-        studentMssv: '2024HUBT011',
-        className: '12A3',
-        submittedAt: '08:40 - 23/10/2026',
-        durationSpent: '39 phút 40 giây',
-        correctCount: 38,
-        wrongCount: 9,
-        skipCount: 3,
-        totalQuestions: 50,
-        score: 7.6,
-        rank: 'Khá'
-      },
-      {
-        id: 'SUB-014',
-        studentName: 'Lê Đức Mạnh',
-        studentMssv: '2024HUBT132',
-        className: '12B1',
-        submittedAt: '08:44 - 23/10/2026',
-        durationSpent: '44 phút 50 giây',
-        correctCount: 24,
-        wrongCount: 20,
-        skipCount: 6,
-        totalQuestions: 50,
-        score: 4.8,
-        rank: 'Chưa đạt'
-      }
-    ]
-  },
-  {
-    id: 'SES-HA3',
-    sessionCode: 'HA3 - Ca 10:15',
-    title: 'Cấu trúc dữ liệu và Giải thuật ứng dụng',
-    room: 'HA3 - P.401',
-    department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-    date: '18/10/2026',
-    timeWindow: '10:15 - 11:30',
-    duration: '75 phút',
-    questionsCount: 40,
-    totalStudents: 48,
-    submittedCount: 48,
-    gpa: 8.1,
-    passRate: '95%',
-    maxScore: 9.8,
-    submissions: [
-      {
-        id: 'SUB-015',
-        studentName: 'Hoàng Kim Ngân',
-        studentMssv: '2024HUBT262',
-        className: 'CNTT1',
-        submittedAt: '11:15 - 18/10/2026',
-        durationSpent: '58 phút 15 giây',
-        correctCount: 39,
-        wrongCount: 1,
-        skipCount: 0,
-        totalQuestions: 40,
-        score: 9.8,
-        rank: 'Xuất sắc'
-      },
-      {
-        id: 'SUB-016',
-        studentName: 'Nguyễn Đức Thắng',
-        studentMssv: '2024HUBT210',
-        className: 'CNTT1',
-        submittedAt: '11:20 - 18/10/2026',
-        durationSpent: '64 phút 30 giây',
-        correctCount: 37,
-        wrongCount: 3,
-        skipCount: 0,
-        totalQuestions: 40,
-        score: 9.3,
-        rank: 'Xuất sắc'
-      },
-      {
-        id: 'SUB-017',
-        studentName: 'Phạm Minh Trang',
-        studentMssv: '2024HUBT248',
-        className: 'CNTT1',
-        submittedAt: '11:22 - 18/10/2026',
-        durationSpent: '66 phút 40 giây',
-        correctCount: 35,
-        wrongCount: 4,
-        skipCount: 1,
-        totalQuestions: 40,
-        score: 8.8,
-        rank: 'Giỏi'
-      },
-      {
-        id: 'SUB-018',
-        studentName: 'Lê Thị Hương',
-        studentMssv: '2024HUBT225',
-        className: 'CNTT2',
-        submittedAt: '11:25 - 18/10/2026',
-        durationSpent: '69 phút 10 giây',
-        correctCount: 34,
-        wrongCount: 5,
-        skipCount: 1,
-        totalQuestions: 40,
-        score: 8.5,
-        rank: 'Giỏi'
-      },
-      {
-        id: 'SUB-019',
-        studentName: 'Trần Văn Kiên',
-        studentMssv: '2024HUBT231',
-        className: 'CNTT2',
-        submittedAt: '11:27 - 18/10/2026',
-        durationSpent: '71 phút 00 giây',
-        correctCount: 31,
-        wrongCount: 7,
-        skipCount: 2,
-        totalQuestions: 40,
-        score: 7.8,
-        rank: 'Khá'
-      },
-      {
-        id: 'SUB-020',
-        studentName: 'Đỗ Thành Đạt',
-        studentMssv: '2024HUBT255',
-        className: 'CNTT2',
-        submittedAt: '11:29 - 18/10/2026',
-        durationSpent: '73 phút 20 giây',
-        correctCount: 25,
-        wrongCount: 13,
-        skipCount: 2,
-        totalQuestions: 40,
-        score: 6.3,
-        rank: 'Khá'
-      }
-    ]
-  },
-  {
-    id: 'SES-HA6',
-    sessionCode: 'HA6 - Ca 08:00',
-    title: 'Lập trình ứng dụng Web với PHP & Laravel',
-    room: 'HA6 - P.305',
-    department: 'KHOA CÔNG NGHỆ THÔNG TIN',
-    date: '15/10/2026',
-    timeWindow: '08:00 - 09:00',
-    duration: '60 phút',
-    questionsCount: 40,
-    totalStudents: 40,
-    submittedCount: 40,
-    gpa: 8.4,
-    passRate: '97%',
-    maxScore: 10.0,
-    submissions: [
-      {
-        id: 'SUB-021',
-        studentName: 'Bùi Quốc Huy',
-        studentMssv: '2024HUBT301',
-        className: 'CNTT3',
-        submittedAt: '08:45 - 15/10/2026',
-        durationSpent: '45 phút 10 giây',
-        correctCount: 40,
-        wrongCount: 0,
-        skipCount: 0,
-        totalQuestions: 40,
-        score: 10.0,
-        rank: 'Xuất sắc'
-      },
-      {
-        id: 'SUB-022',
-        studentName: 'Nguyễn Thu Trang',
-        studentMssv: '2024HUBT312',
-        className: 'CNTT3',
-        submittedAt: '08:52 - 15/10/2026',
-        durationSpent: '52 phút 40 giây',
-        correctCount: 36,
-        wrongCount: 3,
-        skipCount: 1,
-        totalQuestions: 40,
-        score: 9.0,
-        rank: 'Xuất sắc'
-      },
-      {
-        id: 'SUB-023',
-        studentName: 'Phan Thị Mai',
-        studentMssv: '2024HUBT339',
-        className: 'CNTT3',
-        submittedAt: '08:54 - 15/10/2026',
-        durationSpent: '54 phút 30 giây',
-        correctCount: 33,
-        wrongCount: 6,
-        skipCount: 1,
-        totalQuestions: 40,
-        score: 8.3,
-        rank: 'Giỏi'
-      },
-      {
-        id: 'SUB-024',
-        studentName: 'Vũ Thành Long',
-        studentMssv: '2024HUBT325',
-        className: '12A1',
-        submittedAt: '08:56 - 15/10/2026',
-        durationSpent: '56 phút 00 giây',
-        correctCount: 30,
-        wrongCount: 8,
-        skipCount: 2,
-        totalQuestions: 40,
-        score: 7.5,
-        rank: 'Khá'
-      },
-      {
-        id: 'SUB-025',
-        studentName: 'Đặng Tuấn Kiệt',
-        studentMssv: '2024HUBT341',
-        className: '12A1',
-        submittedAt: '08:58 - 15/10/2026',
-        durationSpent: '58 phút 20 giây',
-        correctCount: 27,
-        wrongCount: 11,
-        skipCount: 2,
-        totalQuestions: 40,
-        score: 6.8,
-        rank: 'Khá'
-      }
-    ]
-  }
-];
-
 export default function TeacherResults() {
+  const location = useLocation();
+  const initialSessionId = location.state?.sessionId || null;
+  const initialResultId = location.state?.resultId || null;
+  const handledDeepLinkResultRef = useRef(false);
+
   const [sessions, setSessions] = useState([]);
-  // selectedSession: null => Xem danh sách các kỳ thi kết thúc; object => Xem danh sách sinh viên của kỳ thi đó
+  const [isLoadingSessions, setIsLoadingSessions] = useState(true);
+  const [isLoadingResults, setIsLoadingResults] = useState(false);
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+
+  // selectedSession: null => Menu Kết quả (Tên bài thi); object => Danh sách kết quả của bài thi đó
   const [selectedSession, setSelectedSession] = useState(null);
-  // viewingStudent: null => Xem danh sách sinh viên; object => Kế thừa màn hình ExamResultPage của sinh viên đó
+  // viewingStudent: null => Danh sách sinh viên; object => Chi tiết bài làm 1 người
   const [viewingStudent, setViewingStudent] = useState(null);
 
-  // Bộ lọc cho danh sách kỳ thi (Level 1)
+  // Bộ lọc cho danh sách bài thi (Level 1)
   const [searchSession, setSearchSession] = useState('');
 
   // Bộ lọc cho danh sách sinh viên (Level 2)
@@ -477,13 +57,10 @@ export default function TeacherResults() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [toastMessage, setToastMessage] = useState('');
 
-  // Modal xem chi tiết bài làm
-  const [activeSubmission, setActiveSubmission] = useState(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-
-  // Tải danh sách ca thi thật từ API kết quả
+  // Tải danh sách kỳ thi / bài thi thật từ API kết quả
   useEffect(() => {
     let active = true;
+    setIsLoadingSessions(true);
     resultService
       .getSessionSummaries()
       .then((res) => {
@@ -495,12 +72,14 @@ export default function TeacherResults() {
             id: ses.id,
             sessionCode: ses.room || `CA-${ses.id}`,
             title: ses.title,
-            subjectName: ses.exam?.subject_name || ses.exam?.title || 'Chưa phân môn',
+            examTitle: ses.exam?.title || ses.title,
+            subjectName: ses.exam?.subject_name || 'Chưa phân môn',
             room: ses.room || 'Phòng trực tuyến',
-            department: ses.department || 'KHOA CÔNG NGHỆ THÔNG TIN',
-            date: startDate ? startDate.toLocaleDateString('vi-VN') : 'Hôm nay',
+            department: ses.department || '',
+            status: ses.status,
+            date: startDate && !Number.isNaN(startDate.getTime()) ? startDate.toLocaleDateString('vi-VN') : 'Hôm nay',
             timeWindow:
-              startDate && endDate
+              startDate && endDate && !Number.isNaN(startDate.getTime()) && !Number.isNaN(endDate.getTime())
                 ? `${startDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} - ${endDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
                 : `${ses.duration || 45} phút`,
             duration: `${ses.duration || 45} phút`,
@@ -515,39 +94,124 @@ export default function TeacherResults() {
           };
         });
         setSessions(mapped);
+
+        if (initialSessionId) {
+          const targetSes = mapped.find((s) => Number(s.id) === Number(initialSessionId));
+          if (targetSes) {
+            setSelectedSession(targetSes);
+          }
+        }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (active) {
+          setToastMessage(getApiErrorMessage(err, 'Không thể tải danh sách kết quả bài thi.'));
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingSessions(false);
+      });
     return () => {
       active = false;
     };
+  }, [initialSessionId]);
+
+  // Xem chi tiết bài làm của 1 sinh viên từ API thật GET /api/v1/teacher/results/{id}
+  const handleViewDetail = useCallback(async (submission) => {
+    setIsLoadingDetail(true);
+    setViewingStudent({
+      ...submission,
+      questions: [],
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    try {
+      const res = await resultService.getResultDetail(submission.id);
+      const detail = res?.data;
+      if (!detail) return;
+
+      const OPTION_KEYS = ['A', 'B', 'C', 'D'];
+      const mappedQuestions = Array.isArray(detail.questions)
+        ? detail.questions.map((q, idx) => {
+            const state = q.state === 'correct' ? 'correct' : q.state === 'wrong' ? 'wrong' : 'skip';
+            const earned = Number(q.score_earned ?? 0).toFixed(2);
+            const maxPts = Number(q.score ?? 1).toFixed(2);
+            return {
+              id: q.order || idx + 1,
+              status: state,
+              title: q.content || '',
+              mathSnippet: '',
+              points: state === 'correct' ? `+${earned} ĐIỂM` : `0.00 / ${maxPts} ĐIỂM`,
+              options: (q.answers || []).map((ans, i) => ({
+                key: OPTION_KEYS[i] || String(i + 1),
+                text: ans.content,
+                isChosen: Number(ans.id) === Number(q.selected_answer_id),
+                isCorrect: Boolean(ans.is_correct),
+              })),
+              solution: q.explanation || '',
+            };
+          })
+        : [];
+
+      const summary = detail.summary || {};
+      const apiResult = detail.result || {};
+      setViewingStudent((prev) =>
+        prev && prev.id === submission.id
+          ? {
+              ...prev,
+              status: apiResult.status || prev.status,
+              rawScore: apiResult.raw_score !== null && apiResult.raw_score !== undefined ? Number(apiResult.raw_score) : prev.rawScore,
+              penaltyPercent: Number(apiResult.penalty_percent ?? prev.penaltyPercent ?? 0),
+              violationCount: Number(apiResult.violation_count ?? prev.violationCount ?? 0),
+              score: apiResult.score !== null && apiResult.score !== undefined ? Number(apiResult.score) : prev.score,
+              correctCount: summary.correct_count ?? prev.correctCount,
+              wrongCount: summary.wrong_count ?? prev.wrongCount,
+              skipCount: summary.skipped_count ?? prev.skipCount,
+              totalQuestions: summary.total_questions ?? mappedQuestions.length ?? prev.totalQuestions,
+              questions: mappedQuestions,
+            }
+          : prev
+      );
+    } catch (error) {
+      setToastMessage(getApiErrorMessage(error, 'Không thể tải chi tiết bài làm của thí sinh.'));
+    } finally {
+      setIsLoadingDetail(false);
+    }
   }, []);
 
   // Tải danh sách bài làm chi tiết khi chọn 1 ca thi thật
   useEffect(() => {
     if (!selectedSession?.isFromApi) return;
     let active = true;
+    setIsLoadingResults(true);
     resultService
       .getSessionResults(selectedSession.id)
       .then((res) => {
         if (!active || !Array.isArray(res?.data)) return;
         const mappedSubs = res.data.map((r) => {
           const scoreVal = r.score !== null && r.score !== undefined ? Number(r.score) : 0;
+          const totalQ = Number(r.total_questions ?? selectedSession.questionsCount ?? 0);
+          const correctC = Number(r.correct_count ?? 0);
+          const wrongC = Number(r.wrong_count ?? 0);
+          const skipC = Math.max(0, totalQ - correctC - wrongC);
+
           return {
             id: r.id,
             studentName: r.student?.name || `Thí sinh #${r.user_id}`,
             studentMssv: r.student?.student_code || `SV-${r.user_id}`,
-            className: r.violation_count > 0 ? `Vi phạm (${r.violation_count})` : 'Hợp lệ',
+            className: r.student?.class_room || 'Chưa phân lớp',
             submittedAt: r.submitted_at
               ? new Date(r.submitted_at).toLocaleString('vi-VN')
               : 'Đang làm bài',
             durationSpent: formatDurationSeconds(r.duration_spent_seconds),
-            correctCount: Math.round(scoreVal),
-            wrongCount: Math.max(0, (selectedSession.questionsCount || 10) - Math.round(scoreVal)),
-            skipCount: 0,
-            totalQuestions: selectedSession.questionsCount || 10,
+            correctCount: correctC,
+            wrongCount: wrongC,
+            skipCount: skipC,
+            totalQuestions: totalQ,
+            rawScore: r.raw_score !== null && r.raw_score !== undefined ? Number(r.raw_score) : null,
+            penaltyPercent: Number(r.penalty_percent ?? 0),
             score: scoreVal,
-            rank: computeRank(r.score),
-            violationCount: r.violation_count ?? 0,
+            rank: computeRank(r.score, r.status),
+            violationCount: Number(r.violation_count ?? 0),
             status: r.status,
           };
         });
@@ -555,12 +219,27 @@ export default function TeacherResults() {
         setSelectedSession((prev) =>
           prev && prev.id === selectedSession.id ? { ...prev, submissions: mappedSubs } : prev
         );
+
+        if (initialResultId && !handledDeepLinkResultRef.current) {
+          const targetSub = mappedSubs.find((sub) => Number(sub.id) === Number(initialResultId));
+          if (targetSub) {
+            handledDeepLinkResultRef.current = true;
+            handleViewDetail(targetSub);
+          }
+        }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (active) {
+          setToastMessage(getApiErrorMessage(err, 'Không thể tải danh sách bài làm của kỳ thi.'));
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingResults(false);
+      });
     return () => {
       active = false;
     };
-  }, [selectedSession?.id, selectedSession?.isFromApi, selectedSession?.questionsCount]);
+  }, [selectedSession?.id, selectedSession?.isFromApi, selectedSession?.questionsCount, initialResultId, handleViewDetail]);
 
   // Lọc danh sách kỳ thi kết thúc (Level 1)
   const filteredSessions = useMemo(() => {
@@ -644,58 +323,7 @@ export default function TeacherResults() {
   };
 
   // Xem chi tiết bài làm của 1 sinh viên từ API thật GET /api/v1/teacher/results/{id}
-  const handleViewDetail = async (submission) => {
-    setViewingStudent({
-      ...submission,
-      questions: [],
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    try {
-      const res = await resultService.getResultDetail(submission.id);
-      const detail = res?.data;
-      if (!detail) return;
-
-      const OPTION_KEYS = ['A', 'B', 'C', 'D'];
-      const mappedQuestions = Array.isArray(detail.questions)
-        ? detail.questions.map((q, idx) => {
-            const state = q.state === 'correct' ? 'correct' : q.state === 'wrong' ? 'wrong' : 'skip';
-            const earned = Number(q.score_earned ?? 0).toFixed(2);
-            const maxPts = Number(q.score ?? 1).toFixed(2);
-            return {
-              id: q.order || idx + 1,
-              status: state,
-              title: q.content || '',
-              mathSnippet: '',
-              points: state === 'correct' ? `+${earned} ĐIỂM` : `0.00 / ${maxPts} ĐIỂM`,
-              options: (q.answers || []).map((ans, i) => ({
-                key: OPTION_KEYS[i] || String(i + 1),
-                text: ans.content,
-                isChosen: Number(ans.id) === Number(q.selected_answer_id),
-                isCorrect: Boolean(ans.is_correct),
-              })),
-              solution: q.explanation || '',
-            };
-          })
-        : [];
-
-      const summary = detail.summary || {};
-      setViewingStudent((prev) =>
-        prev && prev.id === submission.id
-          ? {
-              ...prev,
-              correctCount: summary.correct_count ?? prev.correctCount,
-              wrongCount: summary.wrong_count ?? prev.wrongCount,
-              skipCount: summary.skipped_count ?? prev.skipCount,
-              totalQuestions: summary.total_questions ?? mappedQuestions.length ?? prev.totalQuestions,
-              questions: mappedQuestions,
-            }
-          : prev
-      );
-    } catch {
-      // Giữ thông tin tổng quan nếu không tải được chi tiết từng câu
-    }
-  };
+  // (Đã định nghĩa bằng useCallback phía trên)
 
   // Reset bộ lọc sinh viên
   const handleResetStudentFilter = () => {
@@ -705,16 +333,16 @@ export default function TeacherResults() {
   };
 
   // Xuất file Excel thật (2 sheet: Bảng điểm + Nhật ký vi phạm chống gian lận)
-  const handleExportExcel = async () => {
-    if (!selectedSession?.id) {
-      setToastMessage('Vui lòng chọn một ca thi để xuất báo cáo Excel!');
+  const handleExportExcel = async (targetSession = selectedSession) => {
+    if (!targetSession?.id) {
+      setToastMessage('Vui lòng chọn một kỳ thi để xuất báo cáo Excel!');
       setTimeout(() => setToastMessage(''), 3000);
       return;
     }
 
     try {
       setToastMessage('Đang tạo file báo cáo Excel (Bảng điểm + Nhật ký vi phạm)...');
-      const fileName = await resultService.exportSessionExcel(selectedSession.id);
+      const fileName = await resultService.exportSessionExcel(targetSession.id);
       setToastMessage(`Đã xuất báo cáo Excel thành công: ${fileName}`);
       setTimeout(() => setToastMessage(''), 3500);
     } catch (error) {
@@ -734,6 +362,7 @@ export default function TeacherResults() {
   // LEVEL 3: MÀN HÌNH KẾ THỪA KẾT QUẢ BÀI THI CỦA SINH VIÊN (EXAM RESULT PAGE)
   if (viewingStudent) {
     const studentExamData = {
+      isBackendResult: true,
       title: selectedSession ? selectedSession.title : 'Chi tiết bài làm thí sinh',
       roomCode: selectedSession ? selectedSession.room : 'Trực tuyến',
       candidateName: viewingStudent.studentName,
@@ -741,12 +370,18 @@ export default function TeacherResults() {
       submitTime: viewingStudent.submittedAt,
       durationTotal: selectedSession ? selectedSession.duration : '45 phút',
       timeSpent: viewingStudent.durationSpent || 'Chưa ghi nhận',
-      totalScore: Number(viewingStudent.score).toFixed(1),
+      status: viewingStudent.status || 'submitted',
+      rawScore: viewingStudent.rawScore !== null && viewingStudent.rawScore !== undefined ? Number(viewingStudent.rawScore).toFixed(2) : null,
+      penaltyPercent: Number(viewingStudent.penaltyPercent ?? 0),
+      violationCount: Number(viewingStudent.violationCount ?? 0),
+      totalScore: Number(viewingStudent.score ?? 0).toFixed(1),
       maxScore: '10',
       correctCount: viewingStudent.correctCount,
       wrongCount: viewingStudent.wrongCount,
       skipCount: viewingStudent.skipCount !== undefined ? viewingStudent.skipCount : Math.max(0, (viewingStudent.totalQuestions || 0) - viewingStudent.correctCount - viewingStudent.wrongCount),
       totalQuestions: viewingStudent.totalQuestions || 0,
+      allowReviewQuestions: true,
+      allowReviewSolutions: true,
       questions: viewingStudent.questions || [],
     };
 
@@ -817,14 +452,20 @@ export default function TeacherResults() {
 
         {/* Kế thừa màn hình kết quả sinh viên */}
         <div style={{ marginTop: '8px' }}>
-          <ExamResultPage
-            exam={studentExamData}
-            onBack={() => {
-              setViewingStudent(null);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            isTeacherView={true}
-          />
+          {isLoadingDetail && studentExamData.questions.length === 0 ? (
+            <div style={{ padding: '48px', textAlign: 'center', background: '#FFFFFF', borderRadius: '12px', border: '1px solid #E2E8F0', color: '#475569' }}>
+              Đang tải chi tiết từng câu trả lời và nhật ký chấm điểm của thí sinh...
+            </div>
+          ) : (
+            <ExamResultPage
+              exam={studentExamData}
+              onBack={() => {
+                setViewingStudent(null);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              isTeacherView={true}
+            />
+          )}
         </div>
       </div>
     );
@@ -932,7 +573,13 @@ export default function TeacherResults() {
                 </tr>
               </thead>
               <tbody>
-                {filteredSessions.length === 0 ? (
+                {isLoadingSessions ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '48px 16px', color: '#64748B' }}>
+                      Đang tải danh sách kết quả bài thi từ máy chủ...
+                    </td>
+                  </tr>
+                ) : filteredSessions.length === 0 ? (
                   <tr>
                     <td colSpan={7} style={{ textAlign: 'center', padding: '48px 16px', color: '#64748B' }}>
                       <div style={{ fontSize: '15px', fontWeight: 600, color: '#334155' }}>
@@ -990,21 +637,36 @@ export default function TeacherResults() {
                         </span>
                       </td>
                       <td style={{ textAlign: 'center' }}>
-                        <button
-                          type="button"
-                          className="tr-btn-detail"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedSession(ses);
-                            setSelectedClass('all');
-                            setSelectedScoreRank('all');
-                            setSearchStudent('');
-                            setSelectedIds([]);
-                          }}
-                        >
-                          <IconEye width={14} height={14} color="currentColor" />
-                          <span>Xem điểm</span>
-                        </button>
+                        <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            className="tr-btn-detail"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedSession(ses);
+                              setSelectedClass('all');
+                              setSelectedScoreRank('all');
+                              setSearchStudent('');
+                              setSelectedIds([]);
+                            }}
+                          >
+                            <IconEye width={14} height={14} color="currentColor" />
+                            <span>Xem điểm</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="tr-btn-detail"
+                            style={{ background: '#ECFDF5', color: '#059669', borderColor: '#A7F3D0' }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleExportExcel(ses);
+                            }}
+                            title="Xuất danh sách kết quả ca thi ra Excel"
+                          >
+                            <IconExcel width={14} height={14} color="currentColor" />
+                            <span>Excel</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -1037,12 +699,13 @@ export default function TeacherResults() {
               </span>
               <h1 className="tr-header-title">{selectedSession.title}</h1>
               <p className="tr-header-desc">
-                Phòng thi: <strong>{selectedSession.room}</strong> | Ngày thi: <strong>{selectedSession.date}</strong> | Thời lượng: <strong>{selectedSession.duration}</strong> ({selectedSession.questionsCount} câu hỏi) | Khoa: <strong>{selectedSession.department}</strong>
+                Phòng thi: <strong>{selectedSession.room}</strong> | Ngày thi: <strong>{selectedSession.date}</strong> | Thời lượng: <strong>{selectedSession.duration}</strong> ({selectedSession.questionsCount} câu hỏi)
+                {selectedSession.department ? <> | Khoa: <strong>{selectedSession.department}</strong></> : null}
               </p>
             </div>
 
             <div className="tr-header-actions">
-              <button className="tr-btn-export" onClick={handleExportExcel}>
+              <button className="tr-btn-export" onClick={() => handleExportExcel(selectedSession)}>
                 <IconExcel width={16} height={16} color="#FFFFFF" />
                 Xuất file Excel
               </button>
@@ -1163,7 +826,13 @@ export default function TeacherResults() {
                 </tr>
               </thead>
               <tbody>
-                {filteredSubmissions.length === 0 ? (
+                {isLoadingResults ? (
+                  <tr>
+                    <td colSpan={9} style={{ textAlign: 'center', padding: '48px 16px', color: '#64748B' }}>
+                      Đang tải danh sách bài làm của thí sinh...
+                    </td>
+                  </tr>
+                ) : filteredSubmissions.length === 0 ? (
                   <tr>
                     <td colSpan={9} style={{ textAlign: 'center', padding: '48px 16px', color: '#64748B' }}>
                       <div style={{ fontSize: '15px', fontWeight: 600, color: '#334155' }}>
@@ -1205,7 +874,9 @@ export default function TeacherResults() {
                           </div>
                         </td>
                         <td>
-                          <span className="tr-class-badge">{sub.className}</span>
+                          <span className="tr-class-badge">
+                            {sub.violationCount > 0 ? `⚠️ VP ${sub.violationCount} (-${sub.penaltyPercent}%)` : sub.className}
+                          </span>
                         </td>
                         <td>
                           <span className="tr-time-text">{sub.submittedAt}</span>
@@ -1250,13 +921,6 @@ export default function TeacherResults() {
           </div>
         </>
       )}
-
-      {/* Modal xem chi tiết bài làm */}
-      <TeacherResultDetailModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        submission={activeSubmission}
-      />
     </div>
   );
 }

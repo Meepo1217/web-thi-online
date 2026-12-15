@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from '../../../shims/react-router-dom';
 import { antiCheatService } from '../../../services/antiCheatService';
 import { sessionService } from '../../../services/sessionService';
 import { getApiErrorMessage } from '../../../services/apiClient';
@@ -32,7 +33,6 @@ const VIOLATION_TYPE_SHORT = {
  * - GET /api/v1/teacher/sessions/{id}/monitor (tự đồng bộ mỗi 5 giây)
  * - POST /api/v1/teacher/results/{id}/warn
  * - POST /api/v1/teacher/results/{id}/disqualify
- * - PATCH /api/v1/teacher/sessions/{id}/extend-time
  * - POST /api/v1/teacher/sessions/{id}/force-end
  */
 export default function TeacherSessionMonitorModal({
@@ -42,6 +42,7 @@ export default function TeacherSessionMonitorModal({
   onShowAlert,
   onSessionUpdated,
 }) {
+  const navigate = useNavigate();
   const [snapshot, setSnapshot] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [actionBusyId, setActionBusyId] = useState(null);
@@ -88,28 +89,22 @@ export default function TeacherSessionMonitorModal({
   const students = Array.isArray(snapshot?.students) ? snapshot.students : [];
   const antiCheating = liveSession?.anti_cheating || {};
 
-  const handleExtendTime = async () => {
-    setActionBusyId('extend');
-    try {
-      await sessionService.extendTime(sessionId, 10);
-      onShowAlert?.('success', `Đã gia hạn thêm +10 phút cho ca thi "${session.title}"!`);
-      await fetchMonitorSnapshot(true);
-      onSessionUpdated?.();
-    } catch (error) {
-      onShowAlert?.('error', getApiErrorMessage(error, 'Không thể gia hạn thời gian ca thi.'));
-    } finally {
-      setActionBusyId(null);
-    }
-  };
-
   const handleForceEndSession = async () => {
-    if (!window.confirm(`Bạn có chắc muốn kết thúc và tự động thu bài toàn bộ thí sinh trong ca "${session.title}"?`)) {
+    if (
+      !window.confirm(
+        `Bạn có chắc muốn THU BÀI toàn bộ thí sinh và ĐÓNG phòng thi "${session.title}"?\nSau khi thu bài, không ai có thể vào hoặc tiếp tục làm bài được nữa.`
+      )
+    ) {
       return;
     }
     setActionBusyId('force-end');
     try {
       const res = await sessionService.forceEnd(sessionId);
-      onShowAlert?.('success', res?.message || 'Đã thu bài và kết thúc ca thi thành công!');
+      const count = res?.data?.auto_submitted_count ?? 0;
+      onShowAlert?.(
+        'success',
+        `Đã thu bài (${count} bài) và đóng phòng thi vĩnh viễn! Không ai có thể làm bài này được nữa.`
+      );
       await fetchMonitorSnapshot(true);
       onSessionUpdated?.();
     } catch (error) {
@@ -117,6 +112,37 @@ export default function TeacherSessionMonitorModal({
     } finally {
       setActionBusyId(null);
     }
+  };
+
+  const handleCollectStudent = async (st) => {
+    if (!window.confirm(`Thu bài làm hiện tại của thí sinh ${st.name} (${st.student_code}) và chấm điểm ngay?`)) {
+      return;
+    }
+    setActionBusyId(`collect-${st.result_id}`);
+    try {
+      const res = await antiCheatService.collectStudent(st.result_id);
+      const collectedScore = res?.data?.score;
+      onShowAlert?.(
+        'success',
+        `Đã thu bài của ${st.name}${collectedScore !== null && collectedScore !== undefined ? ` (${Number(collectedScore).toFixed(2)} điểm)` : ''}!`
+      );
+      await fetchMonitorSnapshot(true);
+      onSessionUpdated?.();
+    } catch (error) {
+      onShowAlert?.('error', getApiErrorMessage(error, 'Không thể thu bài thí sinh.'));
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleOpenResultsPage = (resultId = null) => {
+    onClose?.();
+    navigate('/teacher/results', {
+      state: {
+        sessionId,
+        ...(resultId ? { resultId } : {}),
+      },
+    });
   };
 
   const handleWarnStudent = async (st) => {
@@ -172,7 +198,7 @@ export default function TeacherSessionMonitorModal({
         <div className="session-modal-header">
           <div className="session-modal-header-meta">
             <h2 className="session-modal-title">
-              🔴 Giám sát trực tiếp: {liveSession?.room || session.room} ({liveSession?.access_code || session.pinCode || 'TRỰC TUYẾN'})
+              🔴 Giám sát trực tiếp: {liveSession?.room || session.room || 'TRỰC TUYẾN'}
             </h2>
             <p className="session-modal-subtitle">
               {liveSession?.title || session.title} • Thời lượng:{' '}
@@ -303,6 +329,43 @@ export default function TeacherSessionMonitorModal({
                         </td>
                         <td>
                           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            {isWorking && (
+                              <button
+                                type="button"
+                                disabled={actionBusyId === `collect-${st.result_id}`}
+                                onClick={() => handleCollectStudent(st)}
+                                style={{
+                                  padding: '4px 8px',
+                                  fontSize: '11.5px',
+                                  fontWeight: 600,
+                                  borderRadius: '6px',
+                                  border: '1px solid #BFDBFE',
+                                  background: '#EFF6FF',
+                                  color: '#1D4ED8',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Thu bài
+                              </button>
+                            )}
+                            {!isWorking && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenResultsPage(st.result_id)}
+                                style={{
+                                  padding: '4px 8px',
+                                  fontSize: '11.5px',
+                                  fontWeight: 600,
+                                  borderRadius: '6px',
+                                  border: '1px solid #BBF7D0',
+                                  background: '#F0FDF4',
+                                  color: '#15803D',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Xem kết quả
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={actionBusyId === `warn-${st.result_id}`}
@@ -350,26 +413,19 @@ export default function TeacherSessionMonitorModal({
           </div>
         </div>
 
-        {/* Footer Modal với các nút điều khiển ca thi */}
+        {/* Footer Modal */}
         <div className="session-modal-footer">
-          <button type="button" className="btn-session-sub" onClick={onClose}>
-            Đóng giám sát
-          </button>
-          <button
-            type="button"
-            className="btn-session-extend"
-            disabled={actionBusyId !== null || liveSession?.status === 'ended'}
-            onClick={handleExtendTime}
-          >
-            {actionBusyId === 'extend' ? 'Đang gia hạn...' : '+ Gia hạn +10 phút'}
-          </button>
           <button
             type="button"
             className="btn-session-end"
             disabled={actionBusyId !== null || liveSession?.status === 'ended'}
             onClick={handleForceEndSession}
           >
-            {actionBusyId === 'force-end' ? 'Đang thu bài...' : 'Thu bài & Kết thúc ca'}
+            {liveSession?.status === 'ended'
+              ? '🔒 Đã thu bài & Đóng phòng'
+              : actionBusyId === 'force-end'
+                ? 'Đang thu bài...'
+                : 'Thu bài & Đóng phòng thi'}
           </button>
         </div>
       </div>

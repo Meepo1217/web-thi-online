@@ -256,7 +256,7 @@ export default function TeacherSessions() {
                 <input
                   type="text"
                   className="search-input-field"
-                  placeholder="Tìm kiếm ca thi, môn học, phòng thi hoặc mã PIN..."
+                  placeholder="Tìm kiếm ca thi, môn học hoặc mã phòng thi..."
                   value={searchKeyword}
                   onChange={(e) => setSearchKeyword(e.target.value)}
                 />
