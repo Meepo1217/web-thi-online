@@ -135,9 +135,6 @@ export default function AdminSidebar({ isOpen, onClose }) {
                       </span>
                       <span>{item.label}</span>
                     </div>
-                    {item.badge && (
-                      <span className="admin-nav-item__badge">{item.badge}</span>
-                    )}
                   </NavLink>
                 ))}
               </div>

@@ -18,13 +18,11 @@ export const adminNavGroups = [
         label: 'Quản lý người dùng',
         path: '/admin/users',
         iconName: 'users',
-        badge: '48.2k',
       },
       {
         label: 'Quản lý thông báo',
         path: '/admin/notifications',
         iconName: 'notifications',
-        badge: '128',
       },
     ],
   },
@@ -35,7 +33,6 @@ export const adminNavGroups = [
         label: 'Quản lý đề thi',
         path: '/admin/exams',
         iconName: 'exams',
-        badge: '1.4k',
       },
       {
         label: 'Ngân hàng câu hỏi',

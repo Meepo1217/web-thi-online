@@ -68,14 +68,8 @@ export default function AdminHeader({ onToggleSidebar, onSearch }) {
         </form>
       </div>
 
-      {/* Right: Server Status, Notifications, User Menu */}
+      {/* Right: Notifications, User Menu */}
       <div className="admin-header__right">
-        {/* Status Badge */}
-        <div className="admin-header__status-badge">
-          <span className="admin-status-dot" />
-          <span>Hệ thống: Bình thường</span>
-        </div>
-
         {/* Notification Bell */}
         <NotificationBell
           buttonClassName="admin-header__icon-btn"

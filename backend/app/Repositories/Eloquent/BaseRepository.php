@@ -47,7 +47,7 @@ abstract class BaseRepository implements BaseRepositoryInterface
     }
 
     /**
-     * Apply a Unicode-aware case-insensitive substring filter across PostgreSQL and SQLite.
+     * Apply a Unicode-aware case-insensitive substring filter across PostgreSQL, MySQL/MariaDB, and SQLite.
      *
      * @param  Builder<Model>  $query
      */
@@ -57,8 +57,16 @@ abstract class BaseRepository implements BaseRepositoryInterface
         string $term,
         string $boolean = 'or',
     ): void {
-        if ($query->getConnection()->getDriverName() === 'pgsql') {
+        $driver = $query->getConnection()->getDriverName();
+
+        if ($driver === 'pgsql') {
             $query->where($column, 'ILIKE', '%'.$term.'%', $boolean);
+
+            return;
+        }
+
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $query->where($column, 'like', '%'.$term.'%', $boolean);
 
             return;
         }

@@ -163,7 +163,7 @@ class DashboardRepository implements DashboardRepositoryInterface
     {
         return match (DB::connection()->getDriverName()) {
             'pgsql' => 'EXTRACT(MONTH FROM created_at)',
-            'mysql' => 'MONTH(created_at)',
+            'mysql', 'mariadb' => 'MONTH(created_at)',
             'sqlite' => "CAST(strftime('%m', created_at) AS INTEGER)",
             default => throw new LogicException('Dashboard monthly aggregation does not support this database driver.'),
         };
