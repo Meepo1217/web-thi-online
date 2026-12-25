@@ -1,19 +1,20 @@
 <?php
 
-use App\Http\Controllers\Api\ChapterController as AdminChapterController;
-use App\Http\Controllers\Api\DashboardController;
-use App\Http\Controllers\Api\ExamController as AdminExamController;
-use App\Http\Controllers\Api\NotificationController;
-use App\Http\Controllers\Api\QuestionController as AdminQuestionController;
-use App\Http\Controllers\Api\StudentAuthController;
-use App\Http\Controllers\Api\StudentExamController;
-use App\Http\Controllers\Api\StudentProfileController;
-use App\Http\Controllers\Api\StudentQuestionController;
-use App\Http\Controllers\Api\StudentResultController;
-use App\Http\Controllers\Api\SubjectController as AdminSubjectController;
-use App\Http\Controllers\Api\SystemVisitController;
-use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\V1\Admin\ChapterController as AdminChapterController;
+use App\Http\Controllers\Api\V1\Admin\DashboardController;
+use App\Http\Controllers\Api\V1\Admin\ExamController as AdminExamController;
+use App\Http\Controllers\Api\V1\Admin\NotificationController;
+use App\Http\Controllers\Api\V1\Admin\QuestionController as AdminQuestionController;
+use App\Http\Controllers\Api\V1\Admin\SubjectController as AdminSubjectController;
+use App\Http\Controllers\Api\V1\Admin\UserController;
+use App\Http\Controllers\Api\V1\Shared\SystemVisitController;
+use App\Http\Controllers\Api\V1\Student\StudentAuthController;
+use App\Http\Controllers\Api\V1\Student\StudentExamController;
+use App\Http\Controllers\Api\V1\Student\StudentProfileController;
+use App\Http\Controllers\Api\V1\Student\StudentQuestionController;
+use App\Http\Controllers\Api\V1\Student\StudentResultController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
+use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\TeacherProfileController;
 use App\Http\Controllers\Api\V1\Teacher\ChapterController;
 use App\Http\Controllers\Api\V1\Teacher\ExamController;
@@ -36,6 +37,12 @@ Route::get('/test-connection', function () {
 
 Route::prefix('v1/auth')->group(function (): void {
     Route::post('login', [AuthController::class, 'login']);
+    Route::post('password/forgot', [PasswordResetController::class, 'forgot'])
+        ->middleware('throttle:6,1');
+    Route::post('password/verify-otp', [PasswordResetController::class, 'verify'])
+        ->middleware('throttle:10,1');
+    Route::post('password/reset', [PasswordResetController::class, 'reset'])
+        ->middleware('throttle:10,1');
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('me', [AuthController::class, 'me']);

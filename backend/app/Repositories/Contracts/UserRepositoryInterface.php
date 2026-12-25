@@ -7,6 +7,8 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 interface UserRepositoryInterface extends BaseRepositoryInterface
 {
+    public function findByEmail(string $email): ?User;
+
     /**
      * Find a user by email (case-insensitive) or student code.
      */

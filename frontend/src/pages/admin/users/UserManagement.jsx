@@ -696,59 +696,18 @@ export default function UserManagement() {
           </div>
 
           <div className="users-pagination__right">
-            {/* Nút Trước */}
-            <button
-              type="button"
-              className="users-page-nav-btn"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-              <span>Trước</span>
-            </button>
-
-            {/* Các nút trang số */}
-            <div className="users-page-numbers">
-              {Array.from({ length: Math.max(1, paginationMeta.last_page) }, (_, i) => i + 1)
-                .slice(0, 5)
-                .map((pageNum) => (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    className={`users-page-num-btn ${currentPage === pageNum ? 'active' : ''}`}
-                    onClick={() => setCurrentPage(pageNum)}
-                  >
-                    {pageNum}
-                  </button>
-                ))}
-              {paginationMeta.last_page > 5 && (
-                <>
-                  <span className="users-page-dots">...</span>
-                  <button
-                    type="button"
-                    className={`users-page-num-btn ${currentPage === paginationMeta.last_page ? 'active' : ''}`}
-                    onClick={() => setCurrentPage(paginationMeta.last_page)}
-                  >
-                    {paginationMeta.last_page}
-                  </button>
-                </>
-              )}
+            <div className="pagination-buttons-group">
+              <button type="button" className="pagination-btn" disabled={currentPage === 1} onClick={() => setCurrentPage(1)} title="Trang đầu">«</button>
+              <button type="button" className="pagination-btn" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} title="Trang trước">‹</button>
+              <button type="button" className={`pagination-btn ${currentPage === 1 ? 'active' : ''}`} onClick={() => setCurrentPage(1)}>1</button>
+              {paginationMeta.last_page >= 2 && <button type="button" className={`pagination-btn ${currentPage === 2 ? 'active' : ''}`} onClick={() => setCurrentPage(2)}>2</button>}
+              {paginationMeta.last_page >= 3 && <button type="button" className={`pagination-btn ${currentPage === 3 ? 'active' : ''}`} onClick={() => setCurrentPage(3)}>3</button>}
+              {paginationMeta.last_page >= 4 && <button type="button" className={`pagination-btn ${currentPage === 4 ? 'active' : ''}`} onClick={() => setCurrentPage(4)}>4</button>}
+              {paginationMeta.last_page > 5 && <span className="pagination-ellipsis">...</span>}
+              {paginationMeta.last_page > 4 && <button type="button" className={`pagination-btn ${currentPage === paginationMeta.last_page ? 'active' : ''}`} onClick={() => setCurrentPage(paginationMeta.last_page)}>{paginationMeta.last_page}</button>}
+              <button type="button" className="pagination-btn" disabled={currentPage === paginationMeta.last_page} onClick={() => setCurrentPage((page) => Math.min(paginationMeta.last_page, page + 1))} title="Trang tiếp">›</button>
+              <button type="button" className="pagination-btn" disabled={currentPage === paginationMeta.last_page} onClick={() => setCurrentPage(paginationMeta.last_page)} title="Trang cuối">»</button>
             </div>
-
-            {/* Nút Sau */}
-            <button
-              type="button"
-              className="users-page-nav-btn"
-              disabled={currentPage >= paginationMeta.last_page}
-              onClick={() => setCurrentPage((p) => Math.min(paginationMeta.last_page, p + 1))}
-            >
-              <span>Sau</span>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
-            </button>
           </div>
         </div>
       </div>

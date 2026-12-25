@@ -32,10 +32,6 @@ class StudentRegisterRequest extends FormRequest
             $normalized['email'] = Str::lower(trim($this->input('email')));
         }
 
-        if (is_string($this->input('student_code'))) {
-            $normalized['student_code'] = Str::upper(trim($this->input('student_code')));
-        }
-
         if ($normalized !== []) {
             $this->merge($normalized);
         }
@@ -51,7 +47,6 @@ class StudentRegisterRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
-            'student_code' => ['required', 'string', 'max:50', Rule::unique('users', 'student_code')],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ];
     }
@@ -68,9 +63,6 @@ class StudentRegisterRequest extends FormRequest
             'email.required' => 'Vui lòng nhập địa chỉ email.',
             'email.email' => 'Địa chỉ email không đúng định dạng.',
             'email.unique' => 'Email này đã được đăng ký.',
-            'student_code.required' => 'Vui lòng nhập mã số sinh viên.',
-            'student_code.max' => 'Mã số sinh viên không được vượt quá 50 ký tự.',
-            'student_code.unique' => 'Mã số sinh viên này đã được đăng ký.',
             'password.required' => 'Vui lòng nhập mật khẩu.',
             'password.min' => 'Mật khẩu phải có ít nhất 8 ký tự.',
             'password.confirmed' => 'Mật khẩu xác nhận không khớp.',

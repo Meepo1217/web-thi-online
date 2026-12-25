@@ -18,6 +18,16 @@ class UserRepository extends BaseRepository implements UserRepositoryInterface
         parent::__construct($model);
     }
 
+    public function findByEmail(string $email): ?User
+    {
+        /** @var User|null $user */
+        $user = $this->model->newQuery()
+            ->whereRaw('LOWER(email) = ?', [Str::lower(trim($email))])
+            ->first();
+
+        return $user;
+    }
+
     /**
      * Find a user by email (case-insensitive) or student code.
      */
@@ -43,15 +53,19 @@ class UserRepository extends BaseRepository implements UserRepositoryInterface
     /**
      * Create a new active student user account.
      *
-     * @param  array{name: string, email: string, student_code: string, password: string}  $data
+     * @param  array{name: string, email: string, password: string, student_code?: string|null}  $data
      */
     public function createStudent(array $data): User
     {
+        $studentCode = isset($data['student_code']) && trim((string) $data['student_code']) !== ''
+            ? Str::upper(trim((string) $data['student_code']))
+            : null;
+
         /** @var User $user */
         $user = $this->model->newQuery()->create([
             'name' => trim($data['name']),
             'email' => Str::lower(trim($data['email'])),
-            'student_code' => Str::upper(trim($data['student_code'])),
+            'student_code' => $studentCode,
             'password' => $data['password'],
             'role' => 'student',
             'status' => 'active',

@@ -28,6 +28,7 @@ import { TeacherSessions, TeacherCreateSessionPage } from './pages/teacher/sessi
 import { TeacherResults } from './pages/teacher/results-management';
 import TeacherDashboard from './pages/teacher/TeacherDashboard';
 import Login from './pages/auth/Login';
+import ForgotPassword from './pages/auth/ForgotPassword';
 import Register from './pages/auth/Register';
 import VerifyOtp from './pages/auth/VerifyOtp';
 import StudentPortal from './pages/student/StudentPortal';
@@ -181,6 +182,7 @@ function App() {
 
           {/* 2. Tuyến xác thực tài khoản (Auth) */}
           <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/student/login" element={<Login defaultRole="student" />} />
           <Route path="/teacher/login" element={<Login defaultRole="teacher" />} />
           <Route path="/admin/login" element={<Login defaultRole="admin" />} />

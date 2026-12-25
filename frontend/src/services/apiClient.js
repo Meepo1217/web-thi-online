@@ -65,7 +65,6 @@ export const adminHttpClient = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     Accept: 'application/json',
-    'Content-Type': 'application/json',
   },
 });
 
@@ -210,11 +209,10 @@ export const studentHttpClient = {
 };
 
 export const studentAuthApi = {
-  register: ({ name, email, studentCode, password, passwordConfirmation }) =>
+  register: ({ name, email, password, passwordConfirmation }) =>
     studentHttpClient.post('/auth/register', {
       name,
       email,
-      student_code: studentCode,
       password,
       password_confirmation: passwordConfirmation,
     }),

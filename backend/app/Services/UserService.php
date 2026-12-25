@@ -180,8 +180,10 @@ class UserService extends BaseService
             $payload['student_code'] = $data['student_code'];
         }
 
-        if (array_key_exists('class_room', $data) || array_key_exists('classRoom', $data)) {
-            $payload['class_room'] = $data['class_room'] ?? $data['classRoom'];
+        if (array_key_exists('class_room', $data)) {
+            $payload['class_room'] = $data['class_room'];
+        } elseif (array_key_exists('classRoom', $data)) {
+            $payload['class_room'] = $data['classRoom'];
         }
 
         if (array_key_exists('role', $data)) {

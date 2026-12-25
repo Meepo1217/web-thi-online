@@ -356,6 +356,229 @@
   color: #0B1C30;
 }
 
+.password-reset-wrapper {
+  background: linear-gradient(0deg, #F8F9FF, #F8F9FF), #FFFFFF;
+  padding: 64px 24px;
+}
+
+.password-reset-card {
+  width: min(512px, calc(100vw - 48px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 40px;
+  background: #FFFFFF;
+  box-shadow: 0px 4px 6px -1px rgba(0, 0, 0, 0.1), 0px 2px 4px -2px rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+}
+
+.password-reset-progress {
+  display: flex;
+  align-items: center;
+  height: 24px;
+}
+
+.password-reset-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.password-reset-step span {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #EFF4FF;
+  color: #76777D;
+  font: 600 12px 'Inter', sans-serif;
+}
+
+.password-reset-step.active span {
+  background: #0051D5;
+  color: #FFFFFF;
+}
+
+.password-reset-step i {
+  width: 24px;
+  height: 2px;
+  background: #E1E5EE;
+}
+
+.password-reset-heading h1 {
+  margin: 0 0 8px;
+  color: #0B1C30;
+  font: 700 20px/28px 'Liberation Serif', serif;
+  letter-spacing: -0.5px;
+  text-align: center;
+}
+
+.password-reset-heading p {
+  margin: 0;
+  color: #45464D;
+  font: 400 13px/20px 'Inter', sans-serif;
+  text-align: center;
+}
+
+.password-reset-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.password-reset-form label {
+  color: #0B1C30;
+  font: 500 12px/16px 'Inter', sans-serif;
+}
+
+.password-reset-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-reset-input svg {
+  position: absolute;
+  left: 14px;
+  color: #76777D;
+  pointer-events: none;
+}
+
+.password-reset-input input {
+  width: 100%;
+  height: 47px;
+  box-sizing: border-box;
+  border: 1px solid #E1E5EE;
+  border-radius: 4px;
+  background: #FFFFFF;
+  padding: 0 16px 0 44px;
+  color: #0B1C30;
+  font: 400 15px/18px 'Inter', sans-serif;
+  outline: none;
+}
+
+.password-reset-input input:focus {
+  border-color: #0051D5;
+  box-shadow: 0 0 0 3px rgba(0, 81, 213, 0.12);
+}
+
+.password-reset-input input[id^="reset-password"] {
+  padding-right: 44px;
+}
+
+.password-reset-toggle-password {
+  position: absolute;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #76777D;
+  cursor: pointer;
+}
+
+.password-reset-toggle-password svg {
+  position: static;
+  pointer-events: auto;
+}
+
+.password-reset-toggle-password:hover {
+  color: #0B1C30;
+}
+
+.password-reset-otp {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.password-reset-otp input {
+  width: 48px;
+  height: 56px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: #EFF4FF;
+  color: #0B1C30;
+  font: 600 22px 'Inter', sans-serif;
+  text-align: center;
+  outline: none;
+}
+
+.password-reset-otp input:focus {
+  background: #FFFFFF;
+  box-shadow: 0 0 0 2px #0051D5;
+}
+
+.password-reset-primary {
+  height: 44px;
+  border: 0;
+  border-radius: 4px;
+  background: #0051D5;
+  color: #FFFFFF;
+  font: 600 14px 'Inter', sans-serif;
+  cursor: pointer;
+}
+
+.password-reset-primary:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.password-reset-secondary,
+.password-reset-back {
+  border: 0;
+  background: none;
+  color: #0051D5;
+  font: 500 13px 'Inter', sans-serif;
+  text-decoration: none;
+  text-align: center;
+  cursor: pointer;
+}
+
+.password-reset-alert {
+  border-radius: 4px;
+  padding: 10px 12px;
+  font: 400 12px/18px 'Inter', sans-serif;
+}
+
+.password-reset-alert.error {
+  background: #FEE2E2;
+  color: #991B1B;
+  border: 1px solid #FCA5A5;
+}
+
+.password-reset-alert.success {
+  background: #DCFCE7;
+  color: #166534;
+  border: 1px solid #86EFAC;
+}
+
+@media (max-width: 560px) {
+  .password-reset-wrapper {
+    padding: 24px 16px;
+  }
+
+  .password-reset-card {
+    width: 100%;
+    padding: 24px;
+  }
+
+  .password-reset-otp {
+    gap: 6px;
+  }
+
+  .password-reset-otp input {
+    width: 44px;
+  }
+}
+
 /* Gợi ý dưới input */
 .auth-field-hint {
   display: flex;

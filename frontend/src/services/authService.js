@@ -21,4 +21,24 @@ export const authService = {
     const { data } = await apiClient.get('/auth/me');
     return data;
   },
+
+  async forgotPassword(email) {
+    const { data } = await apiClient.post('/auth/password/forgot', { email });
+    return data;
+  },
+
+  async verifyPasswordResetOtp(email, otp) {
+    const { data } = await apiClient.post('/auth/password/verify-otp', { email, otp });
+    return data;
+  },
+
+  async resetPassword(email, otp, password, passwordConfirmation) {
+    const { data } = await apiClient.post('/auth/password/reset', {
+      email,
+      otp,
+      password,
+      password_confirmation: passwordConfirmation,
+    });
+    return data;
+  },
 };

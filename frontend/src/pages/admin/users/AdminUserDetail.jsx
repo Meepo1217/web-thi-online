@@ -11,7 +11,6 @@ const EMPTY_USER = {
   initials: 'U',
   email: '',
   phone: '',
-  classRoom: '',
   role: 'Thí sinh',
   gender: 'Nam',
   status: 'active',
@@ -45,7 +44,6 @@ export default function AdminUserDetail() {
           ...fetched,
           role: fetched.roleVi || fetched.role,
           phone: fetched.phone || '',
-          classRoom: fetched.classRoom || '',
         };
         setUserData(normalized);
         setFormData(normalized);
@@ -88,7 +86,6 @@ export default function AdminUserDetail() {
         ...updated,
         role: updated.roleVi || updated.role,
         phone: updated.phone || '',
-        classRoom: updated.classRoom || '',
       };
       setUserData(normalized);
       setFormData(normalized);
@@ -115,7 +112,6 @@ export default function AdminUserDetail() {
       const updated = await userService.updateUser(userData.id, {
         email: formData.email,
         phone: formData.phone,
-        classRoom: formData.classRoom,
         role: formData.role,
         gender: formData.gender,
         status: formData.status,
@@ -124,7 +120,6 @@ export default function AdminUserDetail() {
         ...updated,
         role: updated.roleVi || updated.role,
         phone: updated.phone || '',
-        classRoom: updated.classRoom || '',
       };
       setUserData(normalized);
       setFormData(normalized);
@@ -352,22 +347,7 @@ export default function AdminUserDetail() {
             )}
           </div>
 
-          {/* 3. Lớp */}
-          <div className="form-field-item">
-            <label className="form-field-label">Lớp</label>
-            {isEditing ? (
-              <input
-                type="text"
-                className="form-field-box editable"
-                value={formData.classRoom}
-                onChange={(e) => setFormData({ ...formData, classRoom: e.target.value })}
-              />
-            ) : (
-              <div className="form-field-box">{userData.classRoom}</div>
-            )}
-          </div>
-
-          {/* 4. Vai trò */}
+          {/* 3. Vai trò */}
           <div className="form-field-item">
             <label className="form-field-label">Vai trò</label>
             {isEditing ? (

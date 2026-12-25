@@ -420,6 +420,20 @@
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
+.user-edit-input.invalid,
+.user-edit-password-input.invalid {
+  border-color: #DC2626;
+}
+
+.user-edit-field-error {
+  display: block;
+  color: #DC2626;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  margin-top: 1px;
+}
+
 .user-edit-input.read-only {
   background: #EFF4FF;
   border-color: #DCE9FF;
