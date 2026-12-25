@@ -15,6 +15,7 @@ import {
   mapSubjectToFolderCard,
 } from '../../../../services/subjectService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import '../../question-bank/subject-folders/question-bank.css';
 
 /**
@@ -23,6 +24,7 @@ import '../../question-bank/subject-folders/question-bank.css';
  */
 export default function ExamFolders() {
   const navigate = useNavigate();
+  const portalPrefix = usePortalPrefix();
   const [folders, setFolders] = useState([]);
   const [metrics, setMetrics] = useState(EXAM_METRICS);
   const [searchTerm, setSearchTerm] = useState('');
@@ -88,7 +90,7 @@ export default function ExamFolders() {
   // Chuyển sang Level 2: Danh sách chương của môn học
   const handleOpenFolder = (folderId) => {
     const folder = folders.find((f) => String(f.id) === String(folderId));
-    navigate(`/teacher/exams/${folderId}`, {
+    navigate(`${portalPrefix}/exams/${folderId}`, {
       state: folder ? { subjectTitle: folder.title, subjectCode: folder.code } : undefined,
     });
   };

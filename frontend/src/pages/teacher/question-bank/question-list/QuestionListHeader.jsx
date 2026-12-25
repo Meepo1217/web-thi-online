@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import {
   IconChevronRight,
   IconUpload,
@@ -29,8 +30,9 @@ export default function QuestionListHeader({
   onImportFile,
   onDownloadTemplate,
 }) {
+  const portalPrefix = usePortalPrefix();
   const hasSubject = Boolean(subject.id && subject.name && subject.name !== 'Ngân hàng câu hỏi');
-  const subjectLink = hasSubject ? `/teacher/questions/${subject.id}` : '/teacher/questions';
+  const subjectLink = hasSubject ? `${portalPrefix}/questions/${subject.id}` : `${portalPrefix}/questions`;
   const headingTitle = hasSubject
     ? subject.chapterTitle
       ? `${subject.name} • ${subject.chapterTitle}`
@@ -42,7 +44,7 @@ export default function QuestionListHeader({
       {/* 1. Breadcrumb and Context Navigation */}
       <div className="ql-breadcrumb-bar">
         <nav className="ql-breadcrumb-nav" aria-label="Breadcrumb">
-          <Link to="/teacher/questions" className="ql-breadcrumb-link">
+          <Link to={`${portalPrefix}/questions`} className="ql-breadcrumb-link">
             Ngân hàng câu hỏi
           </Link>
 

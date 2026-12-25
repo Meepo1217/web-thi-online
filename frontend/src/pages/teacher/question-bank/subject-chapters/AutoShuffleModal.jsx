@@ -13,6 +13,7 @@ import { examService } from '../../../../services/examService';
 import { questionService } from '../../../../services/questionService';
 import { subjectService } from '../../../../services/subjectService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import './auto-shuffle-modal.css';
 
 const DIFFICULTIES = [
@@ -30,6 +31,7 @@ const DIFFICULTIES = [
  */
 export default function AutoShuffleModal({ isOpen, onClose, subject = {} }) {
   const navigate = useNavigate();
+  const portalPrefix = usePortalPrefix();
 
   const numericSubjectId =
     subject?.subjectId && /^\d+$/.test(String(subject.subjectId))
@@ -519,7 +521,7 @@ export default function AutoShuffleModal({ isOpen, onClose, subject = {} }) {
     onClose();
 
     if (destSubjectId && destChapterId) {
-      navigate(`/teacher/exams/${destSubjectId}/chapters/${destChapterId}`, {
+      navigate(`${portalPrefix}/exams/${destSubjectId}/chapters/${destChapterId}`, {
         state: {
           subjectTitle: destSubjectTitle,
           chapterId: destChapterId,
@@ -529,7 +531,7 @@ export default function AutoShuffleModal({ isOpen, onClose, subject = {} }) {
       return;
     }
 
-    navigate(destSubjectId ? `/teacher/exams/${destSubjectId}/list` : '/teacher/exams', {
+    navigate(destSubjectId ? `${portalPrefix}/exams/${destSubjectId}/list` : `${portalPrefix}/exams`, {
       state: { subjectTitle: destSubjectTitle },
     });
   };
@@ -539,8 +541,8 @@ export default function AutoShuffleModal({ isOpen, onClose, subject = {} }) {
     onClose();
     navigate(
       destSubjectId
-        ? `/teacher/exams/${destSubjectId}/detail/${examId}`
-        : `/teacher/exams/detail/${examId}`
+        ? `${portalPrefix}/exams/${destSubjectId}/detail/${examId}`
+        : `${portalPrefix}/exams/detail/${examId}`
     );
   };
 

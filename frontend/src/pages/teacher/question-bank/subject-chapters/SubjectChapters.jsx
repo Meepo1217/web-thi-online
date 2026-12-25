@@ -12,6 +12,7 @@ import {
   mapChapterToCard,
 } from '../../../../services/subjectService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import './subject-chapters.css';
 
 /**
@@ -22,6 +23,7 @@ export default function SubjectChapters() {
   const { subjectId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const portalPrefix = usePortalPrefix();
 
   const [subjectData, setSubjectData] = useState({
     subjectId,
@@ -84,7 +86,7 @@ export default function SubjectChapters() {
   }, [fetchSubjectAndChapters]);
 
   const handleOpenChapter = (chapter) => {
-    navigate(`/teacher/questions/${subjectData.subjectId}/chapters/${chapter.id}`, {
+    navigate(`${portalPrefix}/questions/${subjectData.subjectId}/chapters/${chapter.id}`, {
       state: {
         chapterId: chapter.id,
         chapterTitle: chapter.title,

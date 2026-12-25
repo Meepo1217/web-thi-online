@@ -11,6 +11,7 @@ import {
   mapChapterToCard,
 } from '../../../../services/subjectService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import '../../question-bank/subject-chapters/subject-chapters.css';
 
 /**
@@ -21,6 +22,7 @@ export default function ExamChapters() {
   const { subjectId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const portalPrefix = usePortalPrefix();
 
   const [subjectData, setSubjectData] = useState({
     subjectId,
@@ -82,7 +84,7 @@ export default function ExamChapters() {
   }, [fetchSubjectAndChapters]);
 
   const handleOpenChapter = (chapter) => {
-    navigate(`/teacher/exams/${subjectData.subjectId}/chapters/${chapter.id}`, {
+    navigate(`${portalPrefix}/exams/${subjectData.subjectId}/chapters/${chapter.id}`, {
       state: {
         chapterId: chapter.id,
         chapterTitle: chapter.title,
@@ -210,7 +212,7 @@ export default function ExamChapters() {
         subjectTitle={subjectData.title}
         statusTag={subjectData.statusTag}
         rootLabel="Quản lý đề thi"
-        rootPath="/teacher/exams"
+        rootPath={`${portalPrefix}/exams`}
       />
 
       {feedback && (
@@ -248,7 +250,7 @@ export default function ExamChapters() {
             <button
               type="button"
               onClick={() =>
-                navigate(`/teacher/exams/${subjectData.subjectId}/list`, {
+                navigate(`${portalPrefix}/exams/${subjectData.subjectId}/list`, {
                   state: { subjectTitle: subjectData.title },
                 })
               }

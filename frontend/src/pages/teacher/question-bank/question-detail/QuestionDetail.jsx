@@ -9,6 +9,7 @@ import QuestionDeleteModal from '../question-delete/QuestionDeleteModal';
 import { IconEdit, IconTrash } from '../../../../components/ui/icons';
 import { questionService } from '../../../../services/questionService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import '../question-create/question-create.css';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -19,6 +20,7 @@ const LETTERS = ['A', 'B', 'C', 'D'];
 export default function QuestionDetail() {
   const { questionId } = useParams();
   const navigate = useNavigate();
+  const portalPrefix = usePortalPrefix();
 
   const [question, setQuestion] = useState({
     id: questionId || '',
@@ -120,7 +122,7 @@ export default function QuestionDetail() {
   };
 
   const handleEditClick = () => {
-    navigate(`/teacher/questions/edit/${question.id || questionId}`);
+    navigate(`${portalPrefix}/questions/edit/${question.id || questionId}`);
   };
 
   const handleConfirmDelete = async () => {
@@ -130,7 +132,7 @@ export default function QuestionDetail() {
       setIsDeleteModalOpen(false);
       alert(`Đã xóa câu hỏi ${question.code} thành công.`);
       navigate(
-        question.subjectId ? `/teacher/questions/${question.subjectId}/list` : '/teacher/questions'
+        question.subjectId ? `${portalPrefix}/questions/${question.subjectId}/list` : `${portalPrefix}/questions`
       );
     } catch (error) {
       setIsDeleteModalOpen(false);

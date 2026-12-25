@@ -34,7 +34,6 @@ import StudentPortal from './pages/student/StudentPortal';
 import AdminLayout from './components/layout/admin/AdminLayout';
 import AdminDashboard from './pages/admin/dashboard/AdminDashboard';
 import UserManagement from './pages/admin/users/UserManagement';
-import AdminExamManagement from './pages/admin/exams/AdminExamManagement';
 import AdminSubjectManagement from './pages/admin/subjects/AdminSubjectManagement';
 import AdminSubjectDetail from './pages/admin/subjects/AdminSubjectDetail';
 import AdminSubjectEdit from './pages/admin/subjects/AdminSubjectEdit';
@@ -217,6 +216,22 @@ function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/admin/questions/delete/:questionId"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <QuestionDeletePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/questions/delete"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <QuestionDeletePage />
+              </ProtectedRoute>
+            }
+          />
 
           {/* 5. Cổng Giảng viên (Teacher Portal) - Chỉ giảng viên được truy cập */}
           <Route
@@ -294,9 +309,34 @@ function App() {
             <Route path="notifications/edit" element={<AdminNotificationEdit />} />
             <Route path="notifications/:notificationId" element={<AdminNotificationDetail />} />
             <Route path="notifications/detail" element={<AdminNotificationDetail />} />
-            <Route path="exams" element={<AdminExamManagement />} />
-            <Route path="exams/:examId" element={<AdminExamManagement />} />
-            <Route path="questions" element={<AdminDashboard />} />
+            {/* Ngân hàng câu hỏi kế thừa từ Giảng viên */}
+            <Route path="questions" element={<QuestionBankFolders />} />
+            <Route path="questions/list" element={<QuestionList />} />
+            <Route path="questions/create" element={<QuestionCreate />} />
+            <Route path="questions/detail/:questionId" element={<QuestionDetail />} />
+            <Route path="questions/detail" element={<QuestionDetail />} />
+            <Route path="questions/edit/:questionId" element={<QuestionEdit />} />
+            <Route path="questions/edit" element={<QuestionEdit />} />
+            <Route path="questions/:subjectId/chapters/:chapterId" element={<QuestionList />} />
+            <Route path="questions/:subjectId/chapters" element={<SubjectChapters />} />
+            <Route path="questions/:subjectId/list" element={<QuestionList />} />
+            <Route path="questions/:subjectId/create" element={<QuestionCreate />} />
+            <Route path="questions/:subjectId" element={<SubjectChapters />} />
+
+            {/* Quản lý đề thi kế thừa từ Giảng viên */}
+            <Route path="exams" element={<ExamFolders />} />
+            <Route path="exams/list" element={<ExamList />} />
+            <Route path="exams/detail/:examId" element={<ExamDetail />} />
+            <Route path="exams/detail" element={<ExamDetail />} />
+            <Route path="exams/edit/:examId" element={<ExamEdit />} />
+            <Route path="exams/edit" element={<ExamEdit />} />
+            <Route path="exams/:subjectId/chapters/:chapterId" element={<ExamList />} />
+            <Route path="exams/:subjectId/chapters" element={<ExamChapters />} />
+            <Route path="exams/:subjectId/list" element={<ExamList />} />
+            <Route path="exams/:subjectId/detail/:examId" element={<ExamDetail />} />
+            <Route path="exams/:subjectId/edit/:examId" element={<ExamEdit />} />
+            <Route path="exams/:subjectId/edit" element={<ExamEdit />} />
+            <Route path="exams/:subjectId" element={<ExamChapters />} />
             <Route path="subjects" element={<AdminSubjectManagement />} />
             <Route path="subjects/edit/:subjectId" element={<AdminSubjectEdit />} />
             <Route path="subjects/edit" element={<AdminSubjectEdit />} />

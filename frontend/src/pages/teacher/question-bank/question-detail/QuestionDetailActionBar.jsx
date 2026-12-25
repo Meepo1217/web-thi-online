@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import {
   IconArrowLeft,
   IconHistory,
@@ -17,12 +18,14 @@ export default function QuestionDetailActionBar({
   onDeleteClick,
   onEditClick,
 }) {
+  const portalPrefix = usePortalPrefix();
+
   return (
     <div className="qd-action-bar-wrapper">
       <div className="qd-action-bar-container">
         {/* Left: Back Link & Badges */}
         <div className="qd-action-left">
-          <Link to="/teacher/questions/math" className="qd-back-link">
+          <Link to={`${portalPrefix}/questions`} className="qd-back-link">
             <IconArrowLeft width={12} height={12} color="#0B1C30" />
             <span>Quay lại danh sách</span>
           </Link>
