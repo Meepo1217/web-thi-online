@@ -11,7 +11,6 @@ const EMPTY_USER = {
   initials: 'U',
   email: '',
   phone: '',
-  classRoom: '',
   role: 'Thí sinh',
   gender: 'Nam',
   status: 'active',
@@ -35,7 +34,6 @@ export default function AdminUserEdit() {
     name: '',
     email: '',
     phone: '',
-    classRoom: '',
     role: 'Thí sinh',
     gender: 'Nam',
     status: 'active',
@@ -57,14 +55,12 @@ export default function AdminUserEdit() {
           ...fetched,
           role: fetched.roleVi || fetched.role,
           phone: fetched.phone || '',
-          classRoom: fetched.classRoom || '',
         };
         setUserData(normalized);
         setFormData({
           name: normalized.name,
           email: normalized.email,
           phone: normalized.phone,
-          classRoom: normalized.classRoom,
           role: normalized.role,
           gender: normalized.gender || 'Nam',
           status: normalized.status || 'active',
@@ -93,6 +89,48 @@ export default function AdminUserEdit() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  const validateEditField = (field, value) => {
+    const text = typeof value === 'string' ? value.trim() : '';
+    if (field === 'name') {
+      return text ? '' : 'Vui lòng nhập họ và tên.';
+    }
+    if (field === 'phone') {
+      if (!text) return '';
+      return /^0\d{9,10}$/.test(text.replace(/\s/g, ''))
+        ? ''
+        : 'Số điện thoại phải gồm 10-11 chữ số và bắt đầu bằng 0.';
+    }
+    if (field === 'newPassword') {
+      if (!value) return '';
+      if (value.length < 8) return 'Mật khẩu mới phải có ít nhất 8 ký tự.';
+      if (!/[A-Z]/.test(value) || !/[a-z]/.test(value) || !/\d/.test(value)) {
+        return 'Mật khẩu phải có chữ hoa, chữ thường và chữ số.';
+      }
+      return '';
+    }
+    if (field === 'confirmPassword') {
+      if (!formData.newPassword) return '';
+      if (!value) return 'Vui lòng xác nhận mật khẩu mới.';
+      return value === formData.newPassword ? '' : 'Xác nhận mật khẩu mới không khớp.';
+    }
+    return '';
+  };
+
+  const updateEditField = (field, value) => {
+    setFormData((current) => ({ ...current, [field]: value }));
+    if (Object.prototype.hasOwnProperty.call(fieldErrors, field)) {
+      setFieldErrors((current) => ({ ...current, [field]: validateEditField(field, value) }));
+    }
+    if (field === 'newPassword' && Object.prototype.hasOwnProperty.call(fieldErrors, 'confirmPassword')) {
+      setFieldErrors((current) => ({
+        ...current,
+        confirmPassword:
+          value === formData.confirmPassword ? '' : 'Xác nhận mật khẩu mới không khớp.',
+      }));
+    }
+  };
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -177,17 +215,14 @@ export default function AdminUserEdit() {
       return;
     }
 
-    // Kiểm tra mật khẩu nếu có nhập
-    if (formData.newPassword) {
-      if (formData.newPassword.length < 8) {
-        showToast('Mật khẩu mới phải có ít nhất 8 ký tự!');
-        return;
-      }
-      if (formData.newPassword !== formData.confirmPassword) {
-        showToast('Xác nhận mật khẩu mới không khớp!');
-        return;
-      }
-    }
+    const fields = ['name', 'phone', 'newPassword', 'confirmPassword'];
+    const nextErrors = {};
+    fields.forEach((field) => {
+      const error = validateEditField(field, formData[field]);
+      if (error) nextErrors[field] = error;
+    });
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
 
     setIsSubmitting(true);
     try {
@@ -196,7 +231,6 @@ export default function AdminUserEdit() {
         {
           name: formData.name,
           phone: formData.phone,
-          classRoom: formData.classRoom,
           role: formData.role,
           gender: formData.gender,
           status: formData.status,
@@ -393,7 +427,7 @@ export default function AdminUserEdit() {
       </div>
 
       {/* 3. Section - Card 2: Main Personal Info & Password Form (896x947px) */}
-      <form onSubmit={handleSubmit} className="user-edit-main-card">
+      <form onSubmit={handleSubmit} className="user-edit-main-card" noValidate>
         {/* Sub-section 1: Personal Information (605px) */}
         <div className="user-edit-sub-section">
           {/* Header phân đoạn */}
@@ -416,11 +450,11 @@ export default function AdminUserEdit() {
               <label className="user-edit-label">Họ và tên</label>
               <input
                 type="text"
-                className="user-edit-input"
+                className={`user-edit-input ${fieldErrors.name ? 'invalid' : ''}`}
                 value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                required
+                onChange={(e) => updateEditField('name', e.target.value)}
               />
+              {fieldErrors.name && <span className="user-edit-field-error">{fieldErrors.name}</span>}
             </div>
 
             {/* 2. Địa chỉ Email */}
@@ -440,24 +474,14 @@ export default function AdminUserEdit() {
               <label className="user-edit-label">Số điện thoại</label>
               <input
                 type="tel"
-                className="user-edit-input"
+                className={`user-edit-input ${fieldErrors.phone ? 'invalid' : ''}`}
                 value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                onChange={(e) => updateEditField('phone', e.target.value)}
               />
+              {fieldErrors.phone && <span className="user-edit-field-error">{fieldErrors.phone}</span>}
             </div>
 
-            {/* 4. Lớp */}
-            <div className="user-edit-field">
-              <label className="user-edit-label">Lớp</label>
-              <input
-                type="text"
-                className="user-edit-input"
-                value={formData.classRoom}
-                onChange={(e) => setFormData({ ...formData, classRoom: e.target.value })}
-              />
-            </div>
-
-            {/* 5. Vai trò */}
+            {/* 4. Vai trò */}
             <div className="user-edit-field">
               <label className="user-edit-label">Vai trò</label>
               <select
@@ -540,10 +564,10 @@ export default function AdminUserEdit() {
               <div className="user-edit-password-input-wrap">
                 <input
                   type={showNewPassword ? 'text' : 'password'}
-                  className="user-edit-password-input"
+                  className={`user-edit-password-input ${fieldErrors.newPassword ? 'invalid' : ''}`}
                   placeholder="Nhập mật khẩu mới..."
                   value={formData.newPassword}
-                  onChange={(e) => setFormData({ ...formData, newPassword: e.target.value })}
+                  onChange={(e) => updateEditField('newPassword', e.target.value)}
                 />
                 <button
                   type="button"
@@ -564,6 +588,9 @@ export default function AdminUserEdit() {
                   )}
                 </button>
               </div>
+              {fieldErrors.newPassword && (
+                <span className="user-edit-field-error">{fieldErrors.newPassword}</span>
+              )}
             </div>
 
             {/* Xác nhận mật khẩu mới */}
@@ -572,10 +599,10 @@ export default function AdminUserEdit() {
               <div className="user-edit-password-input-wrap">
                 <input
                   type={showConfirmPassword ? 'text' : 'password'}
-                  className="user-edit-password-input"
+                  className={`user-edit-password-input ${fieldErrors.confirmPassword ? 'invalid' : ''}`}
                   placeholder="Nhập lại mật khẩu mới..."
                   value={formData.confirmPassword}
-                  onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                  onChange={(e) => updateEditField('confirmPassword', e.target.value)}
                 />
                 <button
                   type="button"
@@ -596,6 +623,9 @@ export default function AdminUserEdit() {
                   )}
                 </button>
               </div>
+              {fieldErrors.confirmPassword && (
+                <span className="user-edit-field-error">{fieldErrors.confirmPassword}</span>
+              )}
             </div>
           </div>
 

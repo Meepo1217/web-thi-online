@@ -13,7 +13,6 @@ export default function AdminUserCreate() {
     name: '',
     email: '',
     phone: '',
-    classRoom: '',
     role: 'Thí sinh',
     gender: 'Nam',
     password: '',
@@ -26,6 +25,53 @@ export default function AdminUserCreate() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  const validateField = (field, value) => {
+    const text = typeof value === 'string' ? value.trim() : '';
+
+    if (field === 'name') {
+      return text ? '' : 'Vui lòng nhập họ và tên.';
+    }
+    if (field === 'email') {
+      if (!text) return 'Vui lòng nhập địa chỉ Email.';
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)
+        ? ''
+        : 'Địa chỉ Email không hợp lệ.';
+    }
+    if (field === 'phone') {
+      if (!text) return '';
+      return /^0\d{9,10}$/.test(text.replace(/\s/g, ''))
+        ? ''
+        : 'Số điện thoại phải gồm 10-11 chữ số và bắt đầu bằng 0.';
+    }
+    if (field === 'password') {
+      if (!value) return 'Vui lòng nhập mật khẩu.';
+      if (value.length < 8) return 'Mật khẩu phải có ít nhất 8 ký tự.';
+      if (!/[A-Z]/.test(value) || !/[a-z]/.test(value) || !/\d/.test(value)) {
+        return 'Mật khẩu phải có chữ hoa, chữ thường và chữ số.';
+      }
+      return '';
+    }
+    if (field === 'confirmPassword') {
+      if (!value) return 'Vui lòng xác nhận mật khẩu.';
+      return value === formData.password ? '' : 'Mật khẩu xác nhận không khớp.';
+    }
+    return '';
+  };
+
+  const updateField = (field, value) => {
+    setFormData((current) => ({ ...current, [field]: value }));
+    if (Object.prototype.hasOwnProperty.call(fieldErrors, field)) {
+      setFieldErrors((current) => ({ ...current, [field]: validateField(field, value) }));
+    }
+    if (field === 'password' && Object.prototype.hasOwnProperty.call(fieldErrors, 'confirmPassword')) {
+      setFieldErrors((current) => ({
+        ...current,
+        confirmPassword: value === formData.confirmPassword ? '' : 'Mật khẩu xác nhận không khớp.',
+      }));
+    }
+  };
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -38,8 +84,14 @@ export default function AdminUserCreate() {
   const handleAvatarChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+        showToast('Ảnh đại diện chỉ hỗ trợ PNG, JPG hoặc WEBP!');
+        e.target.value = '';
+        return;
+      }
       if (file.size > 2 * 1024 * 1024) {
         showToast('Kích thước ảnh tối đa là 2MB!');
+        e.target.value = '';
         return;
       }
       setAvatarFile(file);
@@ -58,29 +110,14 @@ export default function AdminUserCreate() {
       return;
     }
 
-    // 1. Kiểm tra trường bắt buộc
-    if (!formData.name.trim()) {
-      showToast('Vui lòng nhập họ và tên!');
-      return;
-    }
-
-    if (!formData.email.trim()) {
-      showToast('Vui lòng nhập địa chỉ Email!');
-      return;
-    }
-
-    if (!formData.password) {
-      showToast('Vui lòng nhập mật khẩu cho tài khoản mới!');
-      return;
-    }
-
-    if (formData.password.length < 8) {
-      showToast('Mật khẩu phải có ít nhất 8 ký tự!');
-      return;
-    }
-
-    if (formData.password !== formData.confirmPassword) {
-      showToast('Mật khẩu và xác nhận mật khẩu không khớp!');
+    const fields = ['name', 'email', 'phone', 'password', 'confirmPassword'];
+    const nextErrors = {};
+    fields.forEach((field) => {
+      const error = validateField(field, formData[field]);
+      if (error) nextErrors[field] = error;
+    });
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
       return;
     }
 
@@ -94,6 +131,22 @@ export default function AdminUserCreate() {
         navigate('/admin/users');
       }, 900);
     } catch (error) {
+      const apiErrors = error?.response?.data?.errors;
+      if (apiErrors && typeof apiErrors === 'object') {
+        const mappedErrors = {};
+        const fieldMap = {
+          name: 'name',
+          email: 'email',
+          phone: 'phone',
+          password: 'password',
+          password_confirmation: 'confirmPassword',
+        };
+        Object.entries(apiErrors).forEach(([field, messages]) => {
+          const target = fieldMap[field];
+          if (target) mappedErrors[target] = Array.isArray(messages) ? messages[0] : messages;
+        });
+        setFieldErrors((current) => ({ ...current, ...mappedErrors }));
+      }
       showToast(extractApiErrorMessage(error, 'Không thể tạo tài khoản.'));
     } finally {
       setIsSubmitting(false);
@@ -122,7 +175,7 @@ export default function AdminUserCreate() {
       </div>
 
       {/* 2. Main Card: Form Container (896x914px) */}
-      <form onSubmit={handleSubmit} className="user-create-card">
+      <form onSubmit={handleSubmit} className="user-create-card" noValidate>
         {/* Sub-section 1: Personal Information (485px) */}
         <div className="user-create-sub-section">
           {/* Header phân đoạn & Avatar Upload */}
@@ -162,7 +215,7 @@ export default function AdminUserCreate() {
                   type="file"
                   ref={fileInputRef}
                   onChange={handleAvatarChange}
-                  accept="image/*"
+                  accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                   style={{ display: 'none' }}
                 />
                 <button
@@ -183,12 +236,12 @@ export default function AdminUserCreate() {
               <label className="user-create-label">Họ và tên</label>
               <input
                 type="text"
-                className="user-create-input"
                 placeholder="Nhập họ và tên"
                 value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                required
+                onChange={(e) => updateField('name', e.target.value)}
+                className={`user-create-input ${fieldErrors.name ? 'invalid' : ''}`}
               />
+              {fieldErrors.name && <span className="user-create-field-error">{fieldErrors.name}</span>}
             </div>
 
             {/* 2. Địa chỉ Email */}
@@ -196,12 +249,12 @@ export default function AdminUserCreate() {
               <label className="user-create-label">Địa chỉ Email</label>
               <input
                 type="email"
-                className="user-create-input"
                 placeholder="Nhập Email"
                 value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                required
+                onChange={(e) => updateField('email', e.target.value)}
+                className={`user-create-input ${fieldErrors.email ? 'invalid' : ''}`}
               />
+              {fieldErrors.email && <span className="user-create-field-error">{fieldErrors.email}</span>}
             </div>
 
             {/* 3. Số điện thoại */}
@@ -209,26 +262,15 @@ export default function AdminUserCreate() {
               <label className="user-create-label">Số điện thoại</label>
               <input
                 type="tel"
-                className="user-create-input"
                 placeholder="Nhập số điện thoại"
                 value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                onChange={(e) => updateField('phone', e.target.value)}
+                className={`user-create-input ${fieldErrors.phone ? 'invalid' : ''}`}
               />
+              {fieldErrors.phone && <span className="user-create-field-error">{fieldErrors.phone}</span>}
             </div>
 
-            {/* 4. Lớp */}
-            <div className="user-create-field">
-              <label className="user-create-label">Lớp</label>
-              <input
-                type="text"
-                className="user-create-input"
-                placeholder="Nhập lớp"
-                value={formData.classRoom}
-                onChange={(e) => setFormData({ ...formData, classRoom: e.target.value })}
-              />
-            </div>
-
-            {/* 5. Vai trò */}
+            {/* 4. Vai trò */}
             <div className="user-create-field">
               <label className="user-create-label">Vai trò</label>
               <select
@@ -243,7 +285,7 @@ export default function AdminUserCreate() {
               </select>
             </div>
 
-            {/* 6. Giới tính (3 Radio options) */}
+            {/* 5. Giới tính (3 Radio options) */}
             <div className="user-create-field">
               <label className="user-create-label">Giới tính</label>
               <div className="user-create-radio-group">
@@ -286,11 +328,10 @@ export default function AdminUserCreate() {
               <div className="user-create-password-input-wrap">
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  className="user-create-password-input"
+                  className={`user-create-password-input ${fieldErrors.password ? 'invalid' : ''}`}
                   placeholder="Nhập mật khẩu mới..."
                   value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  required
+                  onChange={(e) => updateField('password', e.target.value)}
                 />
                 <button
                   type="button"
@@ -311,6 +352,7 @@ export default function AdminUserCreate() {
                   )}
                 </button>
               </div>
+              {fieldErrors.password && <span className="user-create-field-error">{fieldErrors.password}</span>}
             </div>
 
             {/* Xác nhận mật khẩu */}
@@ -319,11 +361,10 @@ export default function AdminUserCreate() {
               <div className="user-create-password-input-wrap">
                 <input
                   type={showConfirmPassword ? 'text' : 'password'}
-                  className="user-create-password-input"
+                  className={`user-create-password-input ${fieldErrors.confirmPassword ? 'invalid' : ''}`}
                   placeholder="Nhập lại mật khẩu mới..."
                   value={formData.confirmPassword}
-                  onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                  required
+                  onChange={(e) => updateField('confirmPassword', e.target.value)}
                 />
                 <button
                   type="button"
@@ -344,6 +385,9 @@ export default function AdminUserCreate() {
                   )}
                 </button>
               </div>
+              {fieldErrors.confirmPassword && (
+                <span className="user-create-field-error">{fieldErrors.confirmPassword}</span>
+              )}
             </div>
           </div>
 

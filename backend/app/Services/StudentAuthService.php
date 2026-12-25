@@ -20,7 +20,7 @@ class StudentAuthService extends BaseService
     /**
      * Register a new student account and issue an API access token.
      *
-     * @param  array{name: string, email: string, student_code: string, password: string}  $data
+     * @param  array{name: string, email: string, password: string, student_code?: string|null}  $data
      * @return array{user: User, token: string}
      */
     public function register(array $data): array

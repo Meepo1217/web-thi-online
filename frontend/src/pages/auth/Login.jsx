@@ -9,12 +9,9 @@ import './auth.css';
  * Login - Trang Đăng nhập chung cho cả Sinh viên, Giảng viên và Quản trị viên
  * Chuẩn Figma pixel-perfect với thẻ Card trung tâm 500px, bộ lọc vai trò, SSO và bảo mật học thuật
  */
-export default function Login({ defaultRole = 'student' }) {
+export default function Login() {
   const navigate = useNavigate();
-  const { login, loginStudent } = useAuth();
-
-  // Role: 'student' (Học sinh / Sinh viên), 'teacher' (Giảng viên) hoặc 'admin' (Quản trị viên)
-  const [role, setRole] = useState(defaultRole);
+  const { login } = useAuth();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -23,22 +20,6 @@ export default function Login({ defaultRole = 'student' }) {
 
   const [isLoading, setIsLoading] = useState(false);
   const [alertInfo, setAlertInfo] = useState(null);
-
-  // Khi chuyển tab Role, reset thông báo
-  const handleRoleChange = (newRole) => {
-    setRole(newRole);
-    setAlertInfo(null);
-    if (newRole === 'teacher') {
-      setIdentifier('gv.nguyenan@eduquiz.vn');
-      setPassword('123456');
-    } else if (newRole === 'admin') {
-      setIdentifier('admin@huce.edu.vn');
-      setPassword('123456');
-    } else {
-      setIdentifier('');
-      setPassword('');
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -54,33 +35,10 @@ export default function Login({ defaultRole = 'student' }) {
     setIsLoading(true);
     setAlertInfo(null);
 
-    if (role === 'student') {
-      try {
-        await loginStudent({ identifier: identifier.trim(), password });
-
-        setAlertInfo({
-          type: 'success',
-          message: 'Đăng nhập thành công với vai trò Học sinh/Sinh viên! Đang chuyển hướng...'
-        });
-
-        setTimeout(() => {
-          navigate('/student');
-        }, 400);
-      } catch (err) {
-        setAlertInfo({
-          type: 'error',
-          message: err?.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại tài khoản và mật khẩu.'
-        });
-      } finally {
-        setIsLoading(false);
-      }
-      return;
-    }
-
     try {
       const response = await authService.login(identifier.trim(), password);
       const apiUser = response?.data?.user;
-      const activeRole = apiUser?.role || role;
+      const activeRole = apiUser?.role;
 
       if (login) {
         login(activeRole, {
@@ -125,25 +83,6 @@ export default function Login({ defaultRole = 'student' }) {
     }
   };
 
-  const handleGoogleLogin = () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      if (login) {
-        login(role, {
-          email: role === 'teacher' ? 'gv.nguyenan@eduquiz.vn' : 'sv21020015@eduquiz.vn',
-          name: role === 'teacher' ? 'ThS. Nguyễn Văn A' : 'Nguyễn Văn An'
-        });
-      }
-      navigate(role === 'teacher' ? '/teacher/dashboard' : '/student');
-    }, 800);
-  };
-
-  const handleForgotPassword = (e) => {
-    e.preventDefault();
-    alert('Vui lòng liên hệ Quản trị viên hệ thống hoặc phòng Đào tạo nhà trường để được cấp lại mật khẩu qua email học vụ.');
-  };
-
   return (
     <div className="auth-wrapper">
       <div className="auth-container">
@@ -165,21 +104,13 @@ export default function Login({ defaultRole = 'student' }) {
                 </div>
                 <div className="auth-brand-info">
                   <h2 className="auth-brand-title">HUCEEXAM</h2>
-                  <span className="auth-brand-subtitle">
-                    {role === 'admin'
-                      ? 'Dành cho Quản trị viên'
-                      : role === 'student'
-                      ? 'Dành cho Sinh viên'
-                      : 'Dành cho Giảng viên'}
-                  </span>
+                  <span className="auth-brand-subtitle">Cổng đăng nhập chung</span>
                 </div>
               </Link>
 
               <div className="auth-badge-pill">
                 <span className="auth-badge-dot" />
-                <span className="auth-badge-label">
-                  {role === 'admin' ? 'Super Admin' : role === 'student' ? 'Học viên' : 'Giảng viên'}
-                </span>
+                <span className="auth-badge-label">Tài khoản hệ thống</span>
               </div>
             </div>
 
@@ -189,45 +120,6 @@ export default function Login({ defaultRole = 'student' }) {
               <p className="auth-subtext">
                 Hệ thống Khảo thí & Thi trắc nghiệm trực tuyến tập trung
               </p>
-            </div>
-
-            {/* 3. Thanh chuyển đổi vai trò (Role Selector Tabs chuẩn Figma) */}
-            <div className="auth-role-tabs-container">
-              <span className="auth-role-tabs-label">Chọn vai trò đăng nhập:</span>
-              <div className="auth-role-tabs">
-                <button
-                  type="button"
-                  className={`auth-role-tab-btn ${role === 'student' ? 'active' : ''}`}
-                  onClick={() => handleRoleChange('student')}
-                >
-                  <svg width="16" height="16" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M10.394 2.08a1 1 0 00-.788 0l-7 3a1 1 0 000 1.84L5.25 8.051a10.993 10.993 0 01-1.25 4.88c-.378.892-.619 1.879-.619 2.87a1 1 0 001 1h11.238a1 1 0 001-1c0-.991-.241-1.978-.619-2.87a10.993 10.993 0 01-1.25-4.88l2.644-1.131a1 1 0 000-1.84l-7-3z" />
-                  </svg>
-                  <span>Sinh viên</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`auth-role-tab-btn ${role === 'teacher' ? 'active' : ''}`}
-                  onClick={() => handleRoleChange('teacher')}
-                >
-                  <svg width="16" height="16" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" />
-                  </svg>
-                  <span>Giảng viên</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`auth-role-tab-btn ${role === 'admin' ? 'active' : ''}`}
-                  onClick={() => handleRoleChange('admin')}
-                >
-                  <svg width="16" height="16" fill="currentColor" viewBox="0 0 20 20">
-                    <path fillRule="evenodd" d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                  </svg>
-                  <span>Quản trị viên</span>
-                </button>
-              </div>
             </div>
 
             {/* Alert thông báo phản hồi */}
@@ -257,11 +149,7 @@ export default function Login({ defaultRole = 'student' }) {
               <div className="auth-form-group">
                 <div className="auth-form-label-row">
                   <label htmlFor="login-identifier" className="auth-form-label">
-                    {role === 'student'
-                      ? 'Email học viên hoặc Mã sinh viên'
-                      : role === 'teacher'
-                      ? 'Email giảng viên hoặc Mã cán bộ'
-                      : 'Email quản trị viên hoặc Tên đăng nhập'}
+                    Email
                   </label>
                   <span className="auth-form-tag">Bắt buộc</span>
                 </div>
@@ -278,13 +166,7 @@ export default function Login({ defaultRole = 'student' }) {
                     className="auth-input-field"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder={
-                      role === 'student'
-                        ? 'Ví dụ: sv21020015@eduquiz.vn'
-                        : role === 'teacher'
-                        ? 'Ví dụ: gv.nguyenan@eduquiz.vn'
-                        : 'Ví dụ: admin@huce.edu.vn'
-                    }
+                    placeholder="Nhập email..."
                     autoComplete="username"
                     required
                   />
@@ -297,9 +179,9 @@ export default function Login({ defaultRole = 'student' }) {
                   <label htmlFor="login-password" className="auth-form-label">
                     Mật khẩu
                   </label>
-                  <a href="#forgot" onClick={handleForgotPassword} className="auth-forgot-link">
+                  <Link to="/forgot-password" className="auth-forgot-link">
                     Quên mật khẩu?
-                  </a>
+                  </Link>
                 </div>
                 <div className="auth-input-container">
                   <span className="auth-input-icon">
@@ -363,9 +245,7 @@ export default function Login({ defaultRole = 'student' }) {
                   <span>Đang xử lý đăng nhập...</span>
                 ) : (
                   <>
-                    <span>
-                      Đăng nhập {role === 'admin' ? 'Quản trị viên' : role === 'teacher' ? 'Giảng viên' : 'Sinh viên'}
-                    </span>
+                    <span>Đăng nhập</span>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                       <line x1="5" y1="12" x2="19" y2="12"></line>
                       <polyline points="12 5 19 12 12 19"></polyline>
@@ -375,49 +255,11 @@ export default function Login({ defaultRole = 'student' }) {
               </button>
             </form>
 
-            {/* 5. Phân cách Social SSO */}
-            <div className="auth-social-divider">
-              <div className="auth-divider-line"></div>
-              <span className="auth-divider-badge">HOẶC TIẾP TỤC VỚI</span>
-            </div>
-
-            {/* 6. Hàng nút SSO */}
-            <div className="auth-sso-row">
-              <button
-                type="button"
-                className="btn-auth-sso"
-                onClick={handleGoogleLogin}
-                disabled={isLoading}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
-                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
-                  <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
-                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
-                </svg>
-                <span>Google Edu</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn-auth-sso"
-                onClick={handleGoogleLogin}
-                disabled={isLoading}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24">
-                  <rect x="1" y="1" width="10" height="10" fill="#F35325" />
-                  <rect x="13" y="1" width="10" height="10" fill="#81BC06" />
-                  <rect x="1" y="13" width="10" height="10" fill="#05A6F0" />
-                  <rect x="13" y="13" width="10" height="10" fill="#FFBA08" />
-                </svg>
-                <span>Microsoft 365</span>
-              </button>
-            </div>
           </div>
 
           {/* 7. Footer chuyển sang Đăng ký */}
           <div className="auth-footer-strip">
-            <span>Chưa có tài khoản {role === 'student' ? 'học viên' : 'giảng viên'}?</span>
+            <span>Chưa có tài khoản?</span>
             <Link to="/register" className="auth-footer-link">
               <span>Đăng ký ngay</span>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

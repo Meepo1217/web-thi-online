@@ -36,33 +36,8 @@ export const adminNavGroups = [
       },
       {
         label: 'Ngân hàng câu hỏi',
-        path: '/admin/questions',
-        iconName: 'questions',
-      },
-      {
-        label: 'Ngân hàng câu hỏi theo môn',
         path: '/admin/subjects',
         iconName: 'subjects',
-      },
-    ],
-  },
-  {
-    title: 'VẬN HÀNH & BẢO TRÌ',
-    items: [
-      {
-        label: 'Lịch sử hệ thống',
-        path: '/admin/logs',
-        iconName: 'logs',
-      },
-      {
-        label: 'Cấu hình hệ thống',
-        path: '/admin/settings',
-        iconName: 'settings',
-      },
-      {
-        label: 'Trợ giúp & Hỗ trợ',
-        path: '/admin/help',
-        iconName: 'help',
       },
     ],
   },

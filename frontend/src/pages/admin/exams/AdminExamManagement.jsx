@@ -824,72 +824,18 @@ export default function AdminExamManagement() {
           </div>
 
           <div className="exams-pagination__right">
-            <button
-              type="button"
-              className="exams-page-nav-btn"
-              disabled={currentPage === 1 || isLoading}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-              <span>Trước</span>
-            </button>
-
-            {pagination.current_page > 2 && (
-              <>
-                <button type="button" className="exams-page-btn" onClick={() => setCurrentPage(1)}>1</button>
-                {pagination.current_page > 3 && <span style={{ padding: '0 4px', color: '#64748B' }}>...</span>}
-              </>
-            )}
-            {Array.from({
-              length: Math.min(3, pagination.last_page),
-            }, (_, index) => {
-              const firstPage = Math.max(1, Math.min(
-                pagination.current_page - 1,
-                pagination.last_page - 2,
-              ));
-              const page = firstPage + index;
-
-              return (
-                <button
-                  type="button"
-                  key={page}
-                  className={`exams-page-btn ${currentPage === page ? 'active' : ''}`}
-                  disabled={isLoading}
-                  onClick={() => setCurrentPage(page)}
-                >
-                  {page}
-                </button>
-              );
-            })}
-            {pagination.current_page < pagination.last_page - 1 && (
-              <>
-                {pagination.current_page < pagination.last_page - 2 && (
-                  <span style={{ padding: '0 4px', color: '#64748B' }}>...</span>
-                )}
-                <button
-                  type="button"
-                  className="exams-page-btn"
-                  disabled={isLoading}
-                  onClick={() => setCurrentPage(pagination.last_page)}
-                >
-                  {pagination.last_page}
-                </button>
-              </>
-            )}
-
-            <button
-              type="button"
-              className="exams-page-nav-btn"
-              disabled={currentPage >= pagination.last_page || isLoading}
-              onClick={() => setCurrentPage((p) => p + 1)}
-            >
-              <span>Sau</span>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
-            </button>
+            <div className="pagination-buttons-group">
+              <button type="button" className="pagination-btn" disabled={currentPage === 1 || isLoading} onClick={() => setCurrentPage(1)} title="Trang đầu">«</button>
+              <button type="button" className="pagination-btn" disabled={currentPage === 1 || isLoading} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} title="Trang trước">‹</button>
+              <button type="button" className={`pagination-btn ${currentPage === 1 ? 'active' : ''}`} disabled={isLoading} onClick={() => setCurrentPage(1)}>1</button>
+              {pagination.last_page >= 2 && <button type="button" className={`pagination-btn ${currentPage === 2 ? 'active' : ''}`} disabled={isLoading} onClick={() => setCurrentPage(2)}>2</button>}
+              {pagination.last_page >= 3 && <button type="button" className={`pagination-btn ${currentPage === 3 ? 'active' : ''}`} disabled={isLoading} onClick={() => setCurrentPage(3)}>3</button>}
+              {pagination.last_page >= 4 && <button type="button" className={`pagination-btn ${currentPage === 4 ? 'active' : ''}`} disabled={isLoading} onClick={() => setCurrentPage(4)}>4</button>}
+              {pagination.last_page > 5 && <span className="pagination-ellipsis">...</span>}
+              {pagination.last_page > 4 && <button type="button" className={`pagination-btn ${currentPage === pagination.last_page ? 'active' : ''}`} disabled={isLoading} onClick={() => setCurrentPage(pagination.last_page)}>{pagination.last_page}</button>}
+              <button type="button" className="pagination-btn" disabled={currentPage >= pagination.last_page || isLoading} onClick={() => setCurrentPage((page) => Math.min(pagination.last_page, page + 1))} title="Trang tiếp">›</button>
+              <button type="button" className="pagination-btn" disabled={currentPage >= pagination.last_page || isLoading} onClick={() => setCurrentPage(pagination.last_page)} title="Trang cuối">»</button>
+            </div>
           </div>
         </div>
       </div>
