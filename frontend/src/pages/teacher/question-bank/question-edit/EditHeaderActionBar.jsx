@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import {
   IconArrowLeft,
   IconEye,
@@ -21,17 +22,18 @@ export default function EditHeaderActionBar({
   onSave,
 }) {
   const navigate = useNavigate();
+  const portalPrefix = usePortalPrefix();
 
   return (
     <div className="qe-header-section">
       {/* 1. Breadcrumbs Nav */}
       <nav className="qe-breadcrumbs" aria-label="Breadcrumb">
-        <Link to="/teacher/questions" className="qe-breadcrumb-link">
+        <Link to={`${portalPrefix}/questions`} className="qe-breadcrumb-link">
           Ngân hàng câu hỏi
         </Link>
         <span className="qe-breadcrumb-separator">›</span>
-        <Link to="/teacher/questions/math" className="qe-breadcrumb-link">
-          Toán học 12
+        <Link to={`${portalPrefix}/questions`} className="qe-breadcrumb-link">
+          Môn học
         </Link>
         <span className="qe-breadcrumb-separator">›</span>
         <span className="qe-breadcrumb-current">
@@ -46,7 +48,7 @@ export default function EditHeaderActionBar({
           <button
             type="button"
             className="qe-back-btn"
-            onClick={() => navigate(`/teacher/questions/detail/${question.code}`)}
+            onClick={() => navigate(`${portalPrefix}/questions/detail/${question.code}`)}
             title="Quay lại trang chi tiết câu hỏi"
           >
             <IconArrowLeft width={14} height={14} color="#0B1C30" />

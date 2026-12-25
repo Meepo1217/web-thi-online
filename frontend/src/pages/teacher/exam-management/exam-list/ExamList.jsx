@@ -23,6 +23,7 @@ import {
 import { examService } from '../../../../services/examService';
 import { subjectService } from '../../../../services/subjectService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import '../../question-bank/question-list/question-list.css';
 import '../../question-bank/question-delete/question-delete.css';
 
@@ -64,6 +65,7 @@ export default function ExamList() {
   const { subjectId, chapterId: chapterIdParam } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const portalPrefix = usePortalPrefix();
   const chapterId = chapterIdParam || location.state?.chapterId || null;
 
   const [subjectTitle, setSubjectTitle] = useState(
@@ -299,7 +301,7 @@ export default function ExamList() {
         {/* Breadcrumb and Context Navigation */}
         <div className="ql-breadcrumb-bar">
           <nav className="ql-breadcrumb-nav" aria-label="Breadcrumb">
-            <Link to="/teacher/exams" className="ql-breadcrumb-link">
+            <Link to={`${portalPrefix}/exams`} className="ql-breadcrumb-link">
               Quản lý đề thi
             </Link>
             {hasSubject && (
@@ -308,7 +310,7 @@ export default function ExamList() {
                   <IconChevronRight width={5} height={8} color="#76777D" />
                 </span>
                 <Link
-                  to={`/teacher/exams/${subjectId}`}
+                  to={`${portalPrefix}/exams/${subjectId}`}
                   state={{ subjectTitle }}
                   className="ql-breadcrumb-link"
                 >
@@ -493,13 +495,13 @@ export default function ExamList() {
               onToggleSelect={handleToggleSelect}
               onViewDetail={(item) =>
                 navigate(
-                  subjectId ? `/teacher/exams/${subjectId}/detail/${item.id}` : `/teacher/exams/detail/${item.id}`,
+                  subjectId ? `${portalPrefix}/exams/${subjectId}/detail/${item.id}` : `${portalPrefix}/exams/detail/${item.id}`,
                   { state: { exam: item } }
                 )
               }
               onEdit={(item) =>
                 navigate(
-                  subjectId ? `/teacher/exams/${subjectId}/edit/${item.id}` : `/teacher/exams/edit/${item.id}`,
+                  subjectId ? `${portalPrefix}/exams/${subjectId}/edit/${item.id}` : `${portalPrefix}/exams/edit/${item.id}`,
                   { state: { exam: item } }
                 )
               }

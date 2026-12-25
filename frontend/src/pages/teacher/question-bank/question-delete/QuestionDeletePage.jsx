@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import QuestionDeleteModal from './QuestionDeleteModal';
 import { DEFAULT_DELETE_QUESTION } from './questionDeleteData';
 import './question-delete.css';
@@ -11,6 +12,7 @@ import './question-delete.css';
 export default function QuestionDeletePage() {
   const { questionId } = useParams();
   const navigate = useNavigate();
+  const portalPrefix = usePortalPrefix();
 
   const [question] = useState({
     ...DEFAULT_DELETE_QUESTION,
@@ -28,7 +30,7 @@ export default function QuestionDeletePage() {
     setTimeout(() => {
       setIsDeleting(false);
       alert(`Đã xóa vĩnh viễn câu hỏi #${question.code} khỏi hệ thống ngân hàng đề thi!`);
-      navigate('/teacher/questions/math/list');
+      navigate(`${portalPrefix}/questions`);
     }, 600);
   };
 

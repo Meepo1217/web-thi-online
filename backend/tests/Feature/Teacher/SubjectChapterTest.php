@@ -1,15 +1,18 @@
 <?php
+
 namespace Tests\Feature\Teacher;
-use App\Models\Chapter;
+
 use App\Models\Question;
 use App\Models\Subject;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
+
 class SubjectChapterTest extends TestCase
 {
     use RefreshDatabase;
+
     public function test_student_cannot_access_teacher_subject_endpoints(): void
     {
         $student = User::factory()->create(['role' => 'student', 'status' => 'active']);
@@ -18,6 +21,7 @@ class SubjectChapterTest extends TestCase
             ->assertStatus(403)
             ->assertJson(['success' => false]);
     }
+
     public function test_teacher_can_crud_subjects_and_cannot_delete_subject_with_questions(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher', 'student_code' => null, 'status' => 'active']);
@@ -55,6 +59,7 @@ class SubjectChapterTest extends TestCase
             ->assertStatus(200)
             ->assertJson(['success' => true]);
     }
+
     public function test_teacher_can_crud_chapters_under_subject(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher', 'student_code' => null, 'status' => 'active']);

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import {
   IconArrowLeft,
   IconEdit,
@@ -12,15 +13,18 @@ import {
  */
 export default function ExamDetailHeader({
   exam,
-  backPath = '/teacher/exams/math/list',
+  backPath,
   onEditExam,
   onExportExam,
 }) {
+  const portalPrefix = usePortalPrefix();
+  const resolvedBackPath = backPath || `${portalPrefix}/exams`;
+
   return (
     <header className="ed-top-bar">
       {/* Left: Back Link, Title + Badges, Metadata */}
       <div className="ed-top-left">
-        <Link to={backPath} className="ed-back-link">
+        <Link to={resolvedBackPath} className="ed-back-link">
           <IconArrowLeft width={12} height={12} color="#0051D5" />
           <span>Quay lại danh sách đề thi</span>
         </Link>

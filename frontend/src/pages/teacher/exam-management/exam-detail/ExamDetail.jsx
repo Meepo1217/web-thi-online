@@ -7,6 +7,7 @@ import QuestionDeleteModal from '../../question-bank/question-delete/QuestionDel
 import ExportExamModal from '../exam-edit/ExportExamModal';
 import { examService } from '../../../../services/examService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import './exam-detail.css';
 import '../../question-bank/question-delete/question-delete.css';
 
@@ -59,6 +60,7 @@ export default function ExamDetail() {
   const { subjectId, examId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const portalPrefix = usePortalPrefix();
 
   const passedExam = location.state?.exam;
   const [apiExam, setApiExam] = useState(null);
@@ -194,7 +196,7 @@ export default function ExamDetail() {
   };
 
   const resolvedSubjectId = subjectId || apiExam?.subject_id;
-  const backPath = resolvedSubjectId ? `/teacher/exams/${resolvedSubjectId}/list` : '/teacher/exams';
+  const backPath = resolvedSubjectId ? `${portalPrefix}/exams/${resolvedSubjectId}/list` : `${portalPrefix}/exams`;
 
   return (
     <div className="ed-page-wrapper">
@@ -206,8 +208,8 @@ export default function ExamDetail() {
           onEditExam={() =>
             navigate(
               resolvedSubjectId
-                ? `/teacher/exams/${resolvedSubjectId}/edit/${examInfo.id}`
-                : `/teacher/exams/edit/${examInfo.id}`,
+                ? `${portalPrefix}/exams/${resolvedSubjectId}/edit/${examInfo.id}`
+                : `${portalPrefix}/exams/edit/${examInfo.id}`,
               { state: { exam: apiExam || examInfo } }
             )
           }
@@ -228,7 +230,7 @@ export default function ExamDetail() {
                   key={question.questionId || question.id}
                   question={question}
                   isFocused={focusedQuestionId === question.id}
-                  onEditQuestion={(q) => navigate(`/teacher/questions/edit/${q.questionId}`)}
+                  onEditQuestion={(q) => navigate(`${portalPrefix}/questions/edit/${q.questionId}`)}
                   onRemoveQuestion={(q) => setRemoveModal({ isOpen: true, question: q })}
                 />
               ))

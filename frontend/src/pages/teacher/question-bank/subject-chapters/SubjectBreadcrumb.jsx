@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { IconFolder } from '../../../../components/ui/icons';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 
 /**
  * SubjectBreadcrumb
@@ -10,12 +11,15 @@ export default function SubjectBreadcrumb({
   subjectTitle,
   statusTag,
   rootLabel = 'Ngân hàng câu hỏi',
-  rootPath = '/teacher/questions',
+  rootPath,
 }) {
+  const portalPrefix = usePortalPrefix();
+  const resolvedRootPath = rootPath || `${portalPrefix}/questions`;
+
   return (
     <div className="sc-breadcrumb-row">
       <nav className="sc-breadcrumb-nav" aria-label="Breadcrumb">
-        <Link to={rootPath} className="sc-breadcrumb-link" title={`Quay về ${rootLabel}`}>
+        <Link to={resolvedRootPath} className="sc-breadcrumb-link" title={`Quay về ${rootLabel}`}>
           <IconFolder width={14} height={12} color="#6C757D" />
           <span>{rootLabel}</span>
         </Link>

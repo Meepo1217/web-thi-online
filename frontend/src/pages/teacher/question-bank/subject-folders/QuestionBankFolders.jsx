@@ -12,6 +12,7 @@ import {
   mapSubjectToFolderCard,
 } from '../../../../services/subjectService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import './question-bank.css';
 
 /**
@@ -20,6 +21,7 @@ import './question-bank.css';
  */
 export default function QuestionBankFolders() {
   const navigate = useNavigate();
+  const portalPrefix = usePortalPrefix();
   const [folders, setFolders] = useState([]);
   const [metrics, setMetrics] = useState(QUESTION_METRICS);
   const [searchTerm, setSearchTerm] = useState('');
@@ -85,7 +87,7 @@ export default function QuestionBankFolders() {
   // Xử lý mở thư mục môn học (chuyển sang Màn hình Danh sách chương)
   const handleOpenFolder = (folderId) => {
     const folder = folders.find((f) => String(f.id) === String(folderId));
-    navigate(`/teacher/questions/${folderId}`, {
+    navigate(`${portalPrefix}/questions/${folderId}`, {
       state: folder ? { subjectTitle: folder.title, subjectCode: folder.code } : undefined,
     });
   };

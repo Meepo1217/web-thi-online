@@ -13,6 +13,7 @@ import { IconFileText, IconEdit } from '../../../../components/ui/icons';
 import { examService } from '../../../../services/examService';
 import { questionService } from '../../../../services/questionService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import './exam-edit.css';
 
 const OPTION_KEYS = ['A', 'B', 'C', 'D'];
@@ -68,6 +69,7 @@ export default function ExamEdit() {
   const { subjectId, examId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const portalPrefix = usePortalPrefix();
 
   const passedExam = location.state?.exam;
 
@@ -472,8 +474,8 @@ export default function ExamEdit() {
         const resolvedSub = subjectId || examInfo.subjectId;
         navigate(
           resolvedSub
-            ? `/teacher/exams/${resolvedSub}/detail/${targetExamId}`
-            : `/teacher/exams/detail/${targetExamId}`
+            ? `${portalPrefix}/exams/${resolvedSub}/detail/${targetExamId}`
+            : `${portalPrefix}/exams/detail/${targetExamId}`
         );
       }, 900);
     } catch (error) {
@@ -508,7 +510,7 @@ export default function ExamEdit() {
 
   const handleBack = () => {
     const resolvedSub = subjectId || examInfo.subjectId;
-    navigate(resolvedSub ? `/teacher/exams/${resolvedSub}/list` : '/teacher/exams');
+    navigate(resolvedSub ? `${portalPrefix}/exams/${resolvedSub}/list` : `${portalPrefix}/exams`);
   };
 
   return (

@@ -9,6 +9,7 @@ import { INITIAL_CREATE_QUESTION } from '../question-create/questionCreateData';
 import { questionService } from '../../../../services/questionService';
 import { subjectService } from '../../../../services/subjectService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import '../question-create/question-create.css';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -27,6 +28,7 @@ const formatFileSize = (bytes) => {
 export default function QuestionEdit() {
   const { questionId } = useParams();
   const navigate = useNavigate();
+  const portalPrefix = usePortalPrefix();
 
   const [question, setQuestion] = useState({
     ...INITIAL_CREATE_QUESTION,
@@ -299,7 +301,7 @@ export default function QuestionEdit() {
 
   const handleCancel = () => {
     if (window.confirm('Bạn có chắc muốn hủy các thay đổi chưa lưu?')) {
-      navigate(`/teacher/questions/detail/${question.id || questionId}`);
+      navigate(`${portalPrefix}/questions/detail/${question.id || questionId}`);
     }
   };
 
@@ -334,7 +336,7 @@ export default function QuestionEdit() {
         })),
       });
       alert(`Đã lưu thành công các thay đổi cho câu hỏi ${question.code}!`);
-      navigate(`/teacher/questions/detail/${question.id || questionId}`);
+      navigate(`${portalPrefix}/questions/detail/${question.id || questionId}`);
     } catch (error) {
       alert(getApiErrorMessage(error, 'Không thể lưu thay đổi câu hỏi.'));
     } finally {

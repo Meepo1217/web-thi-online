@@ -15,6 +15,7 @@ import {
 import { questionService } from '../../../../services/questionService';
 import { subjectService } from '../../../../services/subjectService';
 import { getApiErrorMessage } from '../../../../services/apiClient';
+import { usePortalPrefix } from '../../../../utils/portalPath';
 import './question-list.css';
 
 const DIFFICULTY_TO_CARD = {
@@ -72,6 +73,7 @@ export default function QuestionList() {
   const { subjectId, chapterId: chapterIdParam } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const portalPrefix = usePortalPrefix();
   const chapterId = chapterIdParam || location.state?.chapterId || null;
 
   const [subjectInfo, setSubjectInfo] = useState({
@@ -255,7 +257,7 @@ export default function QuestionList() {
 
   // Action handlers
   const handleAddQuestion = () => {
-    navigate(subjectId ? `/teacher/questions/${subjectId}/create` : '/teacher/questions/create', {
+    navigate(subjectId ? `${portalPrefix}/questions/${subjectId}/create` : `${portalPrefix}/questions/create`, {
       state: { chapterId },
     });
   };
@@ -264,7 +266,7 @@ export default function QuestionList() {
     if (subjectId && /^\d+$/.test(String(subjectId))) {
       setIsShuffleModalOpen(true);
     } else {
-      navigate('/teacher/questions');
+      navigate(`${portalPrefix}/questions`);
     }
   };
 
@@ -315,11 +317,11 @@ export default function QuestionList() {
   };
 
   const handleViewDetail = (question) => {
-    navigate(`/teacher/questions/detail/${question.id}`);
+    navigate(`${portalPrefix}/questions/detail/${question.id}`);
   };
 
   const handleEditQuestion = (question) => {
-    navigate(`/teacher/questions/edit/${question.id}`);
+    navigate(`${portalPrefix}/questions/edit/${question.id}`);
   };
 
   // Lọc câu hỏi theo từ khóa tìm kiếm và mức độ nhận thức

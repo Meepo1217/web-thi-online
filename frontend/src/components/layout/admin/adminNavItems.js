@@ -36,8 +36,8 @@ export const adminNavGroups = [
       },
       {
         label: 'Ngân hàng câu hỏi',
-        path: '/admin/subjects',
-        iconName: 'subjects',
+        path: '/admin/questions',
+        iconName: 'questions',
       },
     ],
   },
